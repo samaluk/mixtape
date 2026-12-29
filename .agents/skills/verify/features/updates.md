@@ -14,6 +14,8 @@ GitHub source and updated in place (documents/skills.md).
 - `GET /skills/add-github`
 - `POST /skills/add-github/discover`
 - `POST /skills/add-github/install`
+- `POST /skills/add-github/token`
+- `POST /skills/add-github/token/remove`
 - `POST /api/admin/skills/github`
 - `POST /api/admin/skills/updates/check`
 - `POST /api/admin/skills/updates/apply`

@@ -14,6 +14,24 @@ import (
 // from private GitHub repositories.
 const GitHubTokenSecretKey = "github-token"
 
+// HasGitHubToken reports whether GitHubTokenSecretKey is currently stored in the hub
+// keystore without reading or decrypting the secret value.
+func (s *State) HasGitHubToken() bool {
+	if s == nil || s.Gateway == nil || s.Gateway.Keystore() == nil {
+		return false
+	}
+	names, err := s.Gateway.Keystore().List()
+	if err != nil {
+		return false
+	}
+	for _, n := range names {
+		if n == GitHubTokenSecretKey {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *State) effectiveGitHubAPIBase() string {
 	base := strings.TrimRight(strings.TrimSpace(s.GitHubAPIBase), "/")
 	if base == "" {

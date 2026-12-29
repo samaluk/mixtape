@@ -68,3 +68,75 @@ func TestWebGitHubSkillDiscoverUsesKeystoreToken(t *testing.T) {
 		t.Fatalf("response body leaked secret token")
 	}
 }
+
+func TestWebAndDesktopGitHubTokenUI(t *testing.T) {
+	const bearerFixture = "test-ui-github-token-never-echo" // #nosec G101 -- synthetic test fixture
+	env := newTestHub(t)
+	env.enrolAndSignIn()
+
+	// 1. Web Hub page starts showing Public repos only.
+	r, body := env.do(http.MethodGet, "/skills/add-github", nil, nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Public repos only") {
+		t.Fatalf("GET /skills/add-github initial: status=%d body=%s", r.StatusCode, body)
+	}
+
+	// 2. Desktop /api/ui/screen includes the github-auth section without a Remove button yet.
+	r, screenBody := env.do(http.MethodGet, "/api/ui/screen?path=/skills/add-github", nil, nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(screenBody, `"id":"github-auth"`) || strings.Contains(screenBody, `"drop_mcp_secret"`) {
+		t.Fatalf("GET /api/ui/screen initial: status=%d body=%s", r.StatusCode, screenBody)
+	}
+
+	// 3. POST /skills/add-github/token without passkey grant fails closed (403).
+	r, _ = env.postForm("/skills/add-github/token", url.Values{
+		"name":  {hubapi.GitHubTokenSecretKey},
+		"value": {bearerFixture},
+	})
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("POST /skills/add-github/token without grant: got %d, want 403", r.StatusCode)
+	}
+
+	// 4. With valid passkey grant, POST saves the token and redirects without echoing the secret.
+	sessKey, ok := env.state.Writer.Auth.SessionKey(http.Header{"Cookie": {env.cookie}})
+	if !ok {
+		t.Fatal("expected valid session key")
+	}
+	grant := env.state.Writer.Auth.Grant(sessKey, "set_key").Expose()
+	r, postBody := env.postForm("/skills/add-github/token", url.Values{
+		"name":  {hubapi.GitHubTokenSecretKey},
+		"value": {bearerFixture},
+		"grant": {grant},
+	})
+	if r.StatusCode != http.StatusOK || !strings.Contains(postBody, `"/skills/add-github?token=saved#github-auth"`) {
+		t.Fatalf("POST /skills/add-github/token with grant: status=%d body=%s", r.StatusCode, postBody)
+	}
+	if strings.Contains(postBody, bearerFixture) {
+		t.Fatalf("POST response leaked secret token")
+	}
+	if !env.state.HasGitHubToken() {
+		t.Fatal("expected HasGitHubToken() == true after save")
+	}
+
+	// 5. Web Hub and Desktop screen now reflect Token saved + Remove action (never leaking value).
+	r, body = env.do(http.MethodGet, "/skills/add-github?token=saved", nil, nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Token saved") || strings.Contains(body, bearerFixture) {
+		t.Fatalf("GET /skills/add-github after save: status=%d", r.StatusCode)
+	}
+	r, screenBody = env.do(http.MethodGet, "/api/ui/screen?path=/skills/add-github", nil, nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(screenBody, `"drop_mcp_secret"`) || strings.Contains(screenBody, bearerFixture) {
+		t.Fatalf("GET /api/ui/screen after save: status=%d body=%s", r.StatusCode, screenBody)
+	}
+
+	// 6. Remove token requires fresh drop_key grant, then clears keystore.
+	r, _ = env.postForm("/skills/add-github/token/remove", url.Values{})
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatalf("POST /skills/add-github/token/remove without grant: got %d, want 403", r.StatusCode)
+	}
+	dropGrant := env.state.Writer.Auth.Grant(sessKey, "drop_key:"+hubapi.GitHubTokenSecretKey).Expose()
+	r, dropBody := env.postForm("/skills/add-github/token/remove", url.Values{"grant": {dropGrant}})
+	if r.StatusCode != http.StatusOK || !strings.Contains(dropBody, `"/skills/add-github?token=removed#github-auth"`) {
+		t.Fatalf("POST /skills/add-github/token/remove with grant: status=%d body=%s", r.StatusCode, dropBody)
+	}
+	if env.state.HasGitHubToken() {
+		t.Fatal("expected HasGitHubToken() == false after remove")
+	}
+}

@@ -852,12 +852,89 @@ func (s *Server) handleAddGitHubForm(w http.ResponseWriter, r *http.Request) {
 			target = "project:" + strings.TrimPrefix(sc, "project:")
 		}
 	}
+	var flashMsg string
+	switch strings.TrimSpace(r.URL.Query().Get("token")) {
+	case "saved":
+		flashMsg = "GitHub token saved in the hub keystore."
+	case "replaced":
+		flashMsg = "GitHub token replaced in the hub keystore."
+	case "removed":
+		flashMsg = "GitHub token removed from the hub keystore."
+	}
 	s.renderPage(w, "add_github.html", webviews.AddGitHubPage{
-		Page:       page,
-		Target:     target,
-		Targets:    s.addGitHubTargetOptions(frame),
-		SendOnSave: page.Sync != nil && page.Sync.On(),
+		Page:           page,
+		Target:         target,
+		Targets:        s.addGitHubTargetOptions(frame),
+		SendOnSave:     page.Sync != nil && page.Sync.On(),
+		HasGitHubToken: s.state.HasGitHubToken(),
+		TokenFlash:     flashMsg,
 	})
+}
+
+func (s *Server) handleAddGitHubTokenSet(w http.ResponseWriter, r *http.Request) {
+	form, sessKey, ok := s.readOwnerSecretForm(w, r)
+	if !ok {
+		return
+	}
+	defer form.clear()
+	if s.state.Gateway == nil || s.state.Gateway.Keystore() == nil {
+		s.writeForbiddenOrJSON(w, r, http.StatusNotFound, "Keystore is unavailable.")
+		return
+	}
+	if !s.state.Writer.Auth.UseGrant(form.grant, sessKey, confirmSetKey) {
+		s.writeForbiddenOrJSON(w, r, http.StatusForbidden, "Confirm with a passkey to store a GitHub token.")
+		return
+	}
+	existed, err := hubapi.SetMCPSecret(s.state, hubapi.GitHubTokenSecretKey, form.value)
+	if err != nil {
+		var we *hubapi.WriteError
+		if errors.As(err, &we) {
+			s.writeForbiddenOrJSON(w, r, we.HTTPStatus(), we.Error())
+			return
+		}
+		s.writeForbiddenOrJSON(w, r, http.StatusInternalServerError, err.Error())
+		return
+	}
+	action := "saved"
+	if existed {
+		action = "replaced"
+	}
+	target := "/skills/add-github?token=" + action + "#github-auth"
+	if wantsJSON(r.Header) {
+		writeJSON(w, http.StatusOK, hubapi.NewDone(target, false, nil))
+		return
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (s *Server) handleAddGitHubTokenRemove(w http.ResponseWriter, r *http.Request) {
+	form, sessKey, ok := s.requireOwnerForm(w, r)
+	if !ok {
+		return
+	}
+	if s.state.Gateway == nil || s.state.Gateway.Keystore() == nil {
+		s.writeForbiddenOrJSON(w, r, http.StatusNotFound, "Keystore is unavailable.")
+		return
+	}
+	if !s.state.Writer.Auth.UseGrant(form.Get("grant"), sessKey, confirmDropKeyPrefix+hubapi.GitHubTokenSecretKey) {
+		s.writeForbiddenOrJSON(w, r, http.StatusForbidden, "Confirm with a passkey to remove the GitHub token.")
+		return
+	}
+	if err := hubapi.DeleteMCPSecret(s.state, hubapi.GitHubTokenSecretKey); err != nil {
+		var we *hubapi.WriteError
+		if errors.As(err, &we) {
+			s.writeForbiddenOrJSON(w, r, we.HTTPStatus(), we.Error())
+			return
+		}
+		s.writeForbiddenOrJSON(w, r, http.StatusInternalServerError, err.Error())
+		return
+	}
+	target := "/skills/add-github?token=removed#github-auth"
+	if wantsJSON(r.Header) {
+		writeJSON(w, http.StatusOK, hubapi.NewDone(target, false, nil))
+		return
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (s *Server) handleAddGitHubDiscover(w http.ResponseWriter, r *http.Request) {
@@ -884,13 +961,14 @@ func (s *Server) handleAddGitHubDiscover(w http.ResponseWriter, r *http.Request)
 	owner, repo, urlRef, subpath, pErr := parseGitHubInput(rawRepo)
 	if pErr != nil {
 		s.renderPageStatus(w, http.StatusBadRequest, "add_github.html", webviews.AddGitHubPage{
-			Page:       page,
-			Error:      "Only https://github.com/owner/repo URLs (or owner/repo) are supported.",
-			RepoInput:  rawRepo,
-			GitRef:     gitRef,
-			Target:     target,
-			Targets:    targets,
-			SendOnSave: page.Sync != nil && page.Sync.On(),
+			Page:           page,
+			Error:          "Only https://github.com/owner/repo URLs (or owner/repo) are supported.",
+			RepoInput:      rawRepo,
+			GitRef:         gitRef,
+			Target:         target,
+			Targets:        targets,
+			SendOnSave:     page.Sync != nil && page.Sync.On(),
+			HasGitHubToken: s.state.HasGitHubToken(),
 		})
 		return
 	}
@@ -900,13 +978,14 @@ func (s *Server) handleAddGitHubDiscover(w http.ResponseWriter, r *http.Request)
 	tree, tErr := s.fetchGitHubTree(r.Context(), owner, repo, gitRef)
 	if tErr != nil {
 		s.renderPageStatus(w, http.StatusBadGateway, "add_github.html", webviews.AddGitHubPage{
-			Page:       page,
-			Error:      tErr.Error(),
-			RepoInput:  rawRepo,
-			GitRef:     gitRef,
-			Target:     target,
-			Targets:    targets,
-			SendOnSave: page.Sync != nil && page.Sync.On(),
+			Page:           page,
+			Error:          tErr.Error(),
+			RepoInput:      rawRepo,
+			GitRef:         gitRef,
+			Target:         target,
+			Targets:        targets,
+			SendOnSave:     page.Sync != nil && page.Sync.On(),
+			HasGitHubToken: s.state.HasGitHubToken(),
 		})
 		return
 	}
@@ -1019,6 +1098,7 @@ func (s *Server) handleAddGitHubDiscover(w http.ResponseWriter, r *http.Request)
 		DiscoveredSubpath: subpath,
 		Truncated:         tree.Truncated,
 		SendOnSave:        page.Sync != nil && page.Sync.On(),
+		HasGitHubToken:    s.state.HasGitHubToken(),
 		Skills:            discovered,
 		Rejected:          rejected,
 	})

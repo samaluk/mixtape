@@ -1588,10 +1588,15 @@ func (c *buildContext) buildSkillsAddGitHub(normPath string) coreui.Screen {
 			targetOpts = append(targetOpts, coreui.FieldOption{Value: "project:" + slug, Label: slug})
 		}
 	}
+	hasToken := c.live && c.state != nil && c.state.HasGitHubToken()
+	findDesc := "Reads public repos without signing in. For private repos, save a read-only GitHub token below."
+	if hasToken {
+		findDesc = "Uses the read-only github-token secret in your hub keystore (works for both public and private repos)."
+	}
 	s.Sections = append(s.Sections, coreui.Section{
 		ID:          "add-github",
 		Title:       "Find skills in a repo",
-		Description: "Reads the public repo once, without signing in to GitHub.",
+		Description: findDesc,
 		Stripe:      "skills",
 		Form: &coreui.Form{
 			ID:                 "skill-add-github",
@@ -1612,6 +1617,52 @@ func (c *buildContext) buildSkillsAddGitHub(normPath string) coreui.Screen {
 			},
 		},
 	})
+	if c.live {
+		authDesc := "Store a read-only fine-grained PAT (Contents: Read-only) in the hub keystore under github-token to import and update skills from private GitHub repositories."
+		submitLabel := "Save token"
+		var authActions []coreui.Action
+		if hasToken {
+			authDesc = "Token saved in the hub keystore under github-token. Sent only to the configured GitHub API host and never committed to git."
+			submitLabel = "Replace token"
+			authActions = []coreui.Action{
+				{
+					ID:                 "drop_mcp_secret",
+					Label:              "Remove token",
+					Kind:               coreui.ActionMutate,
+					Target:             hubapi.GitHubTokenSecretKey,
+					Payload:            map[string]string{"name": hubapi.GitHubTokenSecretKey, "next": "/skills/add-github"},
+					Tone:               coreui.ActionToneDanger,
+					RequiresEditUnlock: true,
+					ConfirmText:        "Remove github-token from the hub keystore?",
+				},
+			}
+		}
+		s.Sections = append(s.Sections, coreui.Section{
+			ID:          "github-auth",
+			Title:       "Private GitHub access",
+			Description: authDesc,
+			Stripe:      "skills",
+			AdvancedCLI: "mxtp mcp secrets set github-token",
+			Actions:     authActions,
+			Form: &coreui.Form{
+				ID:                 "github-token-form",
+				SubmitLabel:        submitLabel,
+				RequiresEditUnlock: true,
+				Action: coreui.Action{
+					ID:                 "set_mcp_secret",
+					Label:              submitLabel,
+					Kind:               coreui.ActionMutate,
+					Target:             hubapi.GitHubTokenSecretKey,
+					Payload:            map[string]string{"name": hubapi.GitHubTokenSecretKey, "next": "/skills/add-github"},
+					Tone:               coreui.ActionTonePrimary,
+					RequiresEditUnlock: true,
+				},
+				Fields: []coreui.Field{
+					{Name: "value", Label: "GitHub token", Kind: coreui.FieldSecret, Placeholder: "Fine-grained PAT (Contents: Read-only)", Required: true},
+				},
+			},
+		})
+	}
 	return s
 }
 
