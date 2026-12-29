@@ -39,6 +39,26 @@ type SkillMachines struct {
 	Rows       []SkillMachineRow
 }
 
+// SkillHomeRow is one per-agent-home toggle row on the skill detail page.
+type SkillHomeRow struct {
+	Name         string
+	Subtitle     string
+	Active       bool
+	NextOn       string
+	FlipOnValue  string
+	FlipOffValue string
+}
+
+// SkillHomes holds the Agent homes accordion state on the skill detail page.
+type SkillHomes struct {
+	Show       bool
+	Open       bool
+	Summary    string
+	Helper     string
+	ResetLabel string
+	Rows       []SkillHomeRow
+}
+
 // SkillRow is one skill entry on the Skills list page.
 type SkillRow struct {
 	Name            string
@@ -428,6 +448,7 @@ type SkillDetail struct {
 	Risk         Risk
 	Agents       []AgentState
 	Machines     SkillMachines
+	Homes        SkillHomes
 }
 
 // SkillPage is the view model for skill.html.

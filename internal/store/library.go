@@ -792,8 +792,9 @@ func WriteFileMode(root, rel string, data []byte, executable bool) error {
 	return nil
 }
 
-// ReadPlacements reads and parses mixtape/placements.toml from knowledge, returning
-// the Placements and the content hash of the raw file (empty when missing).
+// ReadPlacements reads and parses mixtape/placements.toml (and optional mixtape/homes.toml)
+// from knowledge, returning the merged Placements and the combined content hash (empty when
+// neither file exists).
 func ReadPlacements(knowledge string) (catalog.Placements, string, error) {
 	dir, err := openRepoRoot(knowledge)
 	if err != nil {
@@ -801,36 +802,127 @@ func ReadPlacements(knowledge string) (catalog.Placements, string, error) {
 	}
 	defer closeQuiet(dir)
 
-	parts := strings.Split(catalog.PlacementsFile, "/")
-	if linkErr := refuseLinksInRoot(dir, parts); linkErr != nil {
-		return catalog.Placements{}, "", linkErr
-	}
-	info, err := dir.Lstat(catalog.PlacementsFile)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return catalog.Placements{}, "", nil
+	readOptional := func(rel string) (string, bool, error) {
+		parts := strings.Split(rel, "/")
+		if linkErr := refuseLinksInRoot(dir, parts); linkErr != nil {
+			return "", false, linkErr
 		}
-		return catalog.Placements{}, "", &LibraryError{Kind: LibraryErrIO, Detail: err.Error(), Wrapped: err}
-	}
-	if !info.Mode().IsRegular() {
-		return catalog.Placements{}, "", &LibraryError{Kind: LibraryErrInvalid, Detail: "it isn't a regular file"}
-	}
-	data, err := dir.ReadFileCapped(catalog.PlacementsFile, MaxPlacementsBytes)
-	if err != nil {
-		if errors.Is(err, safefs.ErrTooLarge) {
-			return catalog.Placements{}, "", &LibraryError{Kind: LibraryErrInvalid, Detail: "it is larger than 1 MiB"}
+		info, sErr := dir.Lstat(rel)
+		if sErr != nil {
+			if errors.Is(sErr, os.ErrNotExist) {
+				return "", false, nil
+			}
+			return "", false, &LibraryError{Kind: LibraryErrIO, Detail: sErr.Error(), Wrapped: sErr}
 		}
-		return catalog.Placements{}, "", &LibraryError{Kind: LibraryErrIO, Detail: err.Error(), Wrapped: err}
+		if !info.Mode().IsRegular() {
+			return "", false, &LibraryError{Kind: LibraryErrInvalid, Detail: "it isn't a regular file"}
+		}
+		data, rErr := dir.ReadFileCapped(rel, MaxPlacementsBytes)
+		if rErr != nil {
+			if errors.Is(rErr, safefs.ErrTooLarge) {
+				return "", false, &LibraryError{Kind: LibraryErrInvalid, Detail: "it is larger than 1 MiB"}
+			}
+			return "", false, &LibraryError{Kind: LibraryErrIO, Detail: rErr.Error(), Wrapped: rErr}
+		}
+		if !utf8.Valid(data) {
+			return "", false, &LibraryError{Kind: LibraryErrInvalid, Detail: "it isn't UTF-8 text"}
+		}
+		return string(data), true, nil
 	}
-	if !utf8.Valid(data) {
-		return catalog.Placements{}, "", &LibraryError{Kind: LibraryErrInvalid, Detail: "it isn't UTF-8 text"}
-	}
-	text := string(data)
-	p, err := ParsePlacements(text)
+
+	pText, pExists, err := readOptional(catalog.PlacementsFile)
 	if err != nil {
 		return catalog.Placements{}, "", err
 	}
-	return p, ContentHash(text), nil
+	hText, hExists, err := readOptional(catalog.HomesFile)
+	if err != nil {
+		return catalog.Placements{}, "", err
+	}
+	if !pExists && !hExists {
+		return catalog.Placements{}, "", nil
+	}
+	var p catalog.Placements
+	if pExists {
+		p, err = ParsePlacements(pText)
+		if err != nil {
+			return catalog.Placements{}, "", err
+		}
+	}
+	if hExists {
+		homesOff, hErr := ParseHomes(hText)
+		if hErr != nil {
+			return catalog.Placements{}, "", hErr
+		}
+		if len(homesOff) > 0 {
+			if p.Global == nil {
+				p.Global = make(map[kernel.Slug]catalog.Placement, len(homesOff))
+			}
+			for slug, off := range homesOff {
+				pl := p.Global[slug]
+				for _, h := range off {
+					pl.SetInHome(h, false)
+				}
+				p.Global[slug] = pl
+			}
+		}
+	}
+	hash := ContentHash(pText)
+	if hExists {
+		hash = ContentHash(pText + "\x00" + hText)
+	}
+	return p, hash, nil
+}
+
+// ParseHomes parses mixtape/homes.toml into a map of global skill slug -> off home names.
+func ParseHomes(text string) (map[kernel.Slug][]kernel.Slug, error) {
+	doc, err := parseTOML(text)
+	if err != nil {
+		return nil, &LibraryError{Kind: LibraryErrInvalid, Detail: err.Error(), Wrapped: err}
+	}
+	var out map[kernel.Slug][]kernel.Slug
+	for _, k := range doc.keys {
+		if k != "global" {
+			return nil, &LibraryError{Kind: LibraryErrInvalid, Detail: fmt.Sprintf("unknown section %q in homes.toml", k)}
+		}
+		tbl, ok := doc.vals[k].asTable()
+		if !ok {
+			return nil, &LibraryError{Kind: LibraryErrInvalid, Detail: "`global` must be a table"}
+		}
+		for _, rawSlug := range tbl.keys {
+			slug, sErr := kernel.NewSlug(rawSlug)
+			if sErr != nil {
+				return nil, &LibraryError{Kind: LibraryErrInvalid, Detail: sErr.Error()}
+			}
+			entry, okE := tbl.vals[rawSlug].asTable()
+			if !okE {
+				return nil, &LibraryError{Kind: LibraryErrInvalid, Detail: fmt.Sprintf("global.%s must be a table", rawSlug)}
+			}
+			var pl catalog.Placement
+			for _, fk := range entry.keys {
+				if fk != "off" {
+					return nil, &LibraryError{Kind: LibraryErrInvalid, Detail: fmt.Sprintf("unknown field %q in homes.toml", fk)}
+				}
+				list, lErr := parseStringList(entry.vals[fk], "off")
+				if lErr != nil {
+					return nil, lErr
+				}
+				for _, rawHome := range list {
+					hName, hErr := kernel.NewSlug(rawHome)
+					if hErr != nil {
+						return nil, &LibraryError{Kind: LibraryErrInvalid, Detail: hErr.Error()}
+					}
+					pl.SetInHome(hName, false)
+				}
+			}
+			if len(pl.HomesOff) > 0 {
+				if out == nil {
+					out = make(map[kernel.Slug][]kernel.Slug)
+				}
+				out[slug] = pl.HomesOff
+			}
+		}
+	}
+	return out, nil
 }
 
 // ParsePlacements parses mixtape/placements.toml into catalog.Placements.
@@ -1010,6 +1102,21 @@ func parseOnePlacement(tbl *tomlTableMap, allowOnlyProjects bool) (catalog.Place
 				return catalog.Placement{}, err
 			}
 			pl.MachinesOn = list
+		case "homes-off":
+			if !allowOnlyProjects {
+				return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: "homes-off is only valid for global skills"}
+			}
+			list, err := parseStringList(v, "homes-off")
+			if err != nil {
+				return catalog.Placement{}, err
+			}
+			for _, raw := range list {
+				name, sErr := kernel.NewSlug(raw)
+				if sErr != nil {
+					return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: sErr.Error()}
+				}
+				pl.SetInHome(name, false)
+			}
 		default:
 			return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: fmt.Sprintf("unknown field %q", k)}
 		}
@@ -1237,7 +1344,9 @@ func renderPlacementsBody(p catalog.Placements) string {
 		}
 		keys := make([]kernel.Slug, 0, len(m))
 		for k := range m {
-			if !m[k].IsDefault() {
+			cp := m[k]
+			cp.HomesOff = nil
+			if !cp.IsDefault() {
 				keys = append(keys, k)
 			}
 		}
@@ -1320,10 +1429,52 @@ func renderPlacementsBody(p catalog.Placements) string {
 	return b.String()
 }
 
-// WritePlacements writes mixtape/placements.toml if its current content hash matches
-// expected. Writes nothing if no file exists and placements is default.
+func renderHomesBody(p catalog.Placements) string {
+	var keys []kernel.Slug
+	for k, pl := range p.Global {
+		if len(pl.HomesOff) > 0 {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return ""
+	}
+	slices.Sort(keys)
+	var b strings.Builder
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString("[global." + string(k) + "]\n")
+		b.WriteString("off = [")
+		for j, h := range p.Global[k].HomesOff {
+			if j > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "%q", string(h))
+		}
+		b.WriteString("]\n")
+	}
+	return b.String()
+}
+
+// RenderHomes renders mixtape/homes.toml, returning "" when no skill has per-home exclusions.
+func RenderHomes(placements catalog.Placements) (string, error) {
+	body := renderHomesBody(placements)
+	if body == "" {
+		return "", nil
+	}
+	out := "# Mixtape per-home skill exclusions (stored separately so older clients keep reading placements.toml).\n\n" + body
+	if _, err := ParseHomes(out); err != nil {
+		return "", fmt.Errorf("rendered homes.toml did not re-parse: %w", err)
+	}
+	return out, nil
+}
+
+// WritePlacements writes mixtape/placements.toml and mixtape/homes.toml if their current
+// combined hash matches expected. Writes nothing if neither file exists and placements is default.
 func WritePlacements(knowledge string, placements catalog.Placements, expected string) (string, error) {
-	_, nowHash, err := ReadPlacements(knowledge)
+	cur, nowHash, err := ReadPlacements(knowledge)
 	if err != nil {
 		return "", err
 	}
@@ -1333,18 +1484,35 @@ func WritePlacements(knowledge string, placements catalog.Placements, expected s
 	if nowHash == "" && placementsEqual(placements, catalog.Placements{}) {
 		return catalog.PlacementsFile, nil
 	}
-	rendered, err := RenderPlacements(placements)
-	if err != nil {
-		return "", err
+	if renderPlacementsBody(placements) != renderPlacementsBody(cur) {
+		rendered, rErr := RenderPlacements(placements)
+		if rErr != nil {
+			return "", rErr
+		}
+		if wErr := WriteFile(knowledge, catalog.PlacementsFile, []byte(rendered)); wErr != nil {
+			return "", wErr
+		}
 	}
-	if err := WriteFile(knowledge, catalog.PlacementsFile, []byte(rendered)); err != nil {
-		return "", err
+	if renderHomesBody(placements) != renderHomesBody(cur) {
+		renderedHomes, hErr := RenderHomes(placements)
+		if hErr != nil {
+			return "", hErr
+		}
+		if renderedHomes == "" {
+			if rmErr := RemoveFile(knowledge, catalog.HomesFile); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				return "", rmErr
+			}
+		} else {
+			if wErr := WriteFile(knowledge, catalog.HomesFile, []byte(renderedHomes)); wErr != nil {
+				return "", wErr
+			}
+		}
 	}
 	return catalog.PlacementsFile, nil
 }
 
 func placementsEqual(a, b catalog.Placements) bool {
-	return renderPlacementsBody(a) == renderPlacementsBody(b)
+	return renderPlacementsBody(a) == renderPlacementsBody(b) && renderHomesBody(a) == renderHomesBody(b)
 }
 
 // AddToGitExclude adds patterns to Mixtape's block in <root>/.git/info/exclude,

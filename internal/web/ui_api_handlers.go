@@ -641,6 +641,8 @@ func (s *Server) dispatchUnlockedUIAction(w http.ResponseWriter, r *http.Request
 		s.uiSkillAgents(w, r, sessKey, req)
 	case "skill_machines":
 		s.uiSkillMachines(w, r, sessKey, req)
+	case "skill_homes":
+		s.uiSkillHomes(w, r, sessKey, req)
 	case "skill_use":
 		s.uiSkillUse(w, r, sessKey, req)
 	case "skill_duplicate":
@@ -2409,6 +2411,48 @@ func (s *Server) uiSkillMachines(w http.ResponseWriter, r *http.Request, sessKey
 	hubapi.NudgeSync(s.state)
 	redirect := fmt.Sprintf("/skills/%s/%s", home.Key(), slug.String())
 	s.uiOK(w, sessKey, "Skill machines updated.", redirect, nil)
+}
+
+func (s *Server) uiSkillHomes(w http.ResponseWriter, r *http.Request, sessKey string, req uiActionRequest) {
+	homeKey, nameRaw := extractUISkillTarget(req)
+	home, err := parseUISkillHome(homeKey)
+	slug, sErr := kernel.NewSlug(nameRaw)
+	if err != nil || sErr != nil || home.Kind == catalog.SkillHomeProject {
+		s.writeUINoStoreJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid skill target."})
+		return
+	}
+	if cat, catErr := s.state.Catalog(); catErr == nil && cat != nil {
+		if _, exists := findSkill(cat, home, slug); !exists {
+			s.writeUINoStoreJSON(w, http.StatusNotFound, map[string]string{"error": "Skill not found."})
+			return
+		}
+	}
+	reset, _ := payloadBool(req.Payload, "reset")
+	agentHomeRaw := strings.TrimSpace(payloadString(req.Payload, "agent_home"))
+	on, hasOn := payloadBool(req.Payload, "on")
+	if _, cErr := hubapi.EditPlacements(s.state, hubapi.OwnerActor(r.Header, csrfHeader(r.Header)), "Update agent homes for "+slug.String(), func(pl *catalog.Placements) error {
+		rule := pl.Of(home, slug)
+		switch {
+		case reset:
+			rule.HomesOff = nil
+		case agentHomeRaw != "" && hasOn:
+			hSlug, hErr := kernel.NewSlug(agentHomeRaw)
+			if hErr != nil {
+				return hErr
+			}
+			rule.SetInHome(hSlug, on)
+		default:
+			return errors.New("specify agent_home and on, or reset=1")
+		}
+		pl.Set(home, slug, rule)
+		return nil
+	}); cErr != nil {
+		s.writeUIChangeError(w, cErr)
+		return
+	}
+	hubapi.NudgeSync(s.state)
+	redirect := fmt.Sprintf("/skills/%s/%s", home.Key(), slug.String())
+	s.uiOK(w, sessKey, "Skill agent homes updated.", redirect, nil)
 }
 
 func (s *Server) uiSkillUse(w http.ResponseWriter, r *http.Request, sessKey string, req uiActionRequest) {

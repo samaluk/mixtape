@@ -1444,6 +1444,7 @@ func (s *Server) handleSkillDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	skillPl := snap.Catalog.Placements.Of(home, name)
 	machinesView := buildSkillMachinesView(skillPl, name.String(), sk.Requires, clients, s.state.HubName, r.URL.Query().Get("open") == "machines")
+	homesView := buildSkillHomesView(home, skillPl, clients, r.URL.Query().Get("open") == "homes")
 
 	s.renderPage(w, "skill.html", webviews.SkillPage{
 		Page: page,
@@ -1464,6 +1465,7 @@ func (s *Server) handleSkillDetail(w http.ResponseWriter, r *http.Request) {
 			DeclaredName: declared,
 			Risk:         risk,
 			Machines:     machinesView,
+			Homes:        homesView,
 		},
 		P: s.buildSkillPlace(page, *sk, snap.Catalog, href, s.presentHarnessSet()),
 		Files: webviews.SkillFilesView{
@@ -1902,6 +1904,141 @@ func (s *Server) handleSkillMachines(w http.ResponseWriter, r *http.Request) {
 	back := form.Get("back")
 	if back == "" {
 		back = fmt.Sprintf("/skills/%s/%s?open=machines#machines", r.PathValue("home"), name.String())
+	}
+	s.finishSave(w, r, back)
+}
+
+func buildSkillHomesView(home catalog.SkillHome, pl catalog.Placement, clients []hubapi.Client, openRequested bool) webviews.SkillHomes {
+	if home.Kind == catalog.SkillHomeProject {
+		return webviews.SkillHomes{}
+	}
+	reported := hubapi.SummarizeReportedHomes(clients)
+	known := make(map[kernel.Slug]string, len(reported)+len(pl.HomesOff))
+	var names []kernel.Slug
+	for _, r := range reported {
+		var parts []string
+		if len(r.Machines) > 0 {
+			parts = append(parts, strings.Join(r.Machines, ", "))
+		}
+		if len(r.Harnesses) > 0 {
+			hLabels := make([]string, len(r.Harnesses))
+			for i, h := range r.Harnesses {
+				hLabels[i] = h.DisplayName()
+			}
+			parts = append(parts, strings.Join(hLabels, ", "))
+		}
+		known[r.Name] = strings.Join(parts, " · ")
+		names = append(names, r.Name)
+	}
+	for _, off := range pl.HomesOff {
+		if off == catalog.DefaultHomeName {
+			continue
+		}
+		if _, ok := known[off]; !ok {
+			known[off] = "Configured in homes.toml"
+			names = append(names, off)
+		}
+	}
+	if len(names) == 0 && len(pl.HomesOff) == 0 {
+		return webviews.SkillHomes{}
+	}
+	slices.Sort(names)
+
+	allNames := make([]kernel.Slug, 0, 1+len(names))
+	allNames = append(allNames, catalog.DefaultHomeName)
+	allNames = append(allNames, names...)
+
+	rows := make([]webviews.SkillHomeRow, 0, len(allNames))
+	activeCount := 0
+	for _, n := range allNames {
+		active := pl.InHome(n)
+		if active {
+			activeCount++
+		}
+		nextOn := "true"
+		if active {
+			nextOn = "false"
+		}
+		sub := known[n]
+		if n == catalog.DefaultHomeName {
+			sub = "Standard agent folders"
+		}
+		if !active {
+			if sub != "" {
+				sub = "Turned off · " + sub
+			} else {
+				sub = "Turned off"
+			}
+		}
+		rows = append(rows, webviews.SkillHomeRow{
+			Name:         string(n),
+			Subtitle:     sub,
+			Active:       active,
+			NextOn:       nextOn,
+			FlipOnValue:  "true",
+			FlipOffValue: "false",
+		})
+	}
+	summary := fmt.Sprintf("All %d", len(rows))
+	resetLabel := ""
+	if activeCount < len(rows) {
+		summary = fmt.Sprintf("%d of %d", activeCount, len(rows))
+		resetLabel = "Use in all homes"
+	}
+	return webviews.SkillHomes{
+		Show:       true,
+		Open:       openRequested || len(pl.HomesOff) > 0,
+		Summary:    summary,
+		Helper:     "Controls which named agent homes ([[homes]] in client.toml) receive this skill.",
+		ResetLabel: resetLabel,
+		Rows:       rows,
+	}
+}
+
+func (s *Server) handleSkillHomes(w http.ResponseWriter, r *http.Request) {
+	form, _, ok := s.requireOwnerForm(w, r)
+	if !ok {
+		return
+	}
+	home, okHome := parseSkillHome(r.PathValue("home"))
+	name, err := kernel.NewSlug(r.PathValue("name"))
+	if !okHome || err != nil || home.Kind == catalog.SkillHomeProject {
+		s.writeForbiddenOrJSON(w, r, http.StatusNotFound, "Skill not found.")
+		return
+	}
+	if cat, catErr := s.state.Catalog(); catErr == nil && cat != nil {
+		if _, exists := findSkill(cat, home, name); !exists {
+			s.writeForbiddenOrJSON(w, r, http.StatusNotFound, "That skill isn't in Mixtape anymore. Nothing changed.")
+			return
+		}
+	}
+	reset := strings.TrimSpace(form.Get("reset")) == "1"
+	agentHomeRaw := strings.TrimSpace(form.Get("agent_home"))
+	onRaw := strings.ToLower(strings.TrimSpace(form.Get("on")))
+	if _, cErr := hubapi.EditPlacements(s.state, hubapi.OwnerActor(r.Header, form.Get("csrf")), "Update agent homes for "+name.String(), func(pl *catalog.Placements) error {
+		rule := pl.Of(home, name)
+		switch {
+		case reset:
+			rule.HomesOff = nil
+		case agentHomeRaw != "":
+			hSlug, sErr := kernel.NewSlug(agentHomeRaw)
+			if sErr != nil {
+				return sErr
+			}
+			on := onRaw == "true" || onRaw == "1" || onRaw == "on"
+			rule.SetInHome(hSlug, on)
+		default:
+			return errors.New("specify agent_home or reset=1")
+		}
+		pl.Set(home, name, rule)
+		return nil
+	}); cErr != nil {
+		hubapi.WriteChangeError(w, r, cErr)
+		return
+	}
+	back := form.Get("back")
+	if back == "" {
+		back = fmt.Sprintf("/skills/%s/%s?open=homes#homes", r.PathValue("home"), name.String())
 	}
 	s.finishSave(w, r, back)
 }

@@ -121,6 +121,23 @@ func CollectStatus(ctx context.Context, paths Paths) catalog.MachineStatus {
 	appThemes := overlay.CollectThemeStatus(overlay.ThemeEnvFromPaths(ovPaths))
 	verStr := FormatVersion()
 
+	var configuredHomes []catalog.ConfiguredHome
+	if cfg != nil && len(cfg.Homes) > 0 {
+		configuredHomes = make([]catalog.ConfiguredHome, 0, len(cfg.Homes))
+		for _, h := range cfg.Homes {
+			envVar := ""
+			if l, ok := harness.HomeLayoutFor(h.Harness); ok {
+				envVar = l.EnvVar
+			}
+			configuredHomes = append(configuredHomes, catalog.ConfiguredHome{
+				Name:    string(h.Name),
+				Harness: toCoreHarness(h.Harness).ID(),
+				Dir:     h.Dir,
+				EnvVar:  envVar,
+			})
+		}
+	}
+
 	return catalog.MachineStatus{
 		Paired:             paired,
 		Led:                led,
@@ -134,6 +151,7 @@ func CollectStatus(ctx context.Context, paths Paths) catalog.MachineStatus {
 		LastChangeAt:       lastChangeAt,
 		Problems:           problems,
 		Agents:             DetectAgents(paths.Home),
+		Homes:              configuredHomes,
 		MxtpVersion:        &verStr,
 		Cookies:            cookiesConsent,
 		BoardRemoteActions: boardRemote,

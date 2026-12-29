@@ -104,6 +104,28 @@ project_roots = ["~/Projects"]            # folders whose direct children are pr
 > [!NOTE]
 > On Linux, `mxtp.service` runs with `ProtectSystem=strict` so only `$HOME` is writable. If you add a `project_roots` or `memory_store` folder outside `$HOME`, run `mxtp sandbox-paths` to see the required `ReadWritePaths=` lines or re-run the installer.
 
+### More than one home per agent (`[[homes]]`)
+
+Claude Code (`CLAUDE_CONFIG_DIR`), Codex (`CODEX_HOME`), OpenCode (`OPENCODE_CONFIG_DIR`), Pi (`PI_CODING_AGENT_DIR`), Copilot CLI (`COPILOT_HOME`), and Kiro (`KIRO_HOME`) can run with an alternate home folder. Manage extra homes in Mixtape Desktop under **This machine → Agent homes**, with `mxtp homes add <name> <agent> <dir>`, or in `client.toml`:
+
+```toml
+[[homes]]
+name = "work"
+harness = "claude-code"
+dir = "~/.claude-work"
+
+[[homes]]
+name = "work"
+harness = "codex"
+dir = "~/.codex-work"
+```
+
+- Homes with the same `name` are switched together from a skill's **Agent homes** section on the hub or Desktop, or with `mxtp skills homes`. `default` means each agent's standard folder.
+- The folder must already exist inside your home folder, and not be behind a link. Anything else is reported and left alone.
+- Named homes receive global skills, global instructions, hooks, slash commands, and MCP servers for every capability Mixtape supports for that agent.
+- Agents that also read a shared folder (`~/.agents/skills` or `~/.claude/skills`) link only missing skills into the named home and write off switches in that home's own configuration file for skills left out of that home.
+- Removing a `[[homes]]` entry (via **This machine**, `mxtp homes remove`, or editing `client.toml`) automatically cleans up Mixtape's managed links and settings in that folder on the next sync while leaving your own files untouched.
+
 ### Machine-only overrides (`overrides.toml`)
 
 To turn a specific skill or hook off on one machine without changing other machines, use **Local Mixtape** (`mxtp ui`) or edit `~/.config/mixtape/overrides.toml`. Overrides can only turn items off on that machine, never introduce unsigned content, and are reported to the hub's Machines page.

@@ -1321,11 +1321,19 @@ func (o Overrides) IsEmpty() bool {
 	return len(o.SkillsOff) == 0 && len(o.HooksOff) == 0
 }
 
+// ReportedHome identifies one named extra agent home configured on a paired machine
+// (names and harness kinds only; local filesystem paths are never reported to the hub).
+type ReportedHome struct {
+	Name    kernel.Slug        `json:"name"`
+	Harness kernel.HarnessKind `json:"harness"`
+}
+
 // Report is what a paired client posts to the hub after each sync pass.
 type Report struct {
 	Release                 *uint64                          `json:"release"`
 	At                      uint64                           `json:"at"`
 	Harnesses               []HarnessReport                  `json:"harnesses"`
+	Homes                   []ReportedHome                   `json:"homes,omitempty"`
 	Problems                []string                         `json:"problems"`
 	MCPSkipped              []string                         `json:"mcp_skipped,omitempty"`
 	Outside                 []OutsideSkill                   `json:"outside,omitempty"`

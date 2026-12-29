@@ -24,6 +24,7 @@ the hub can't serve it and the update names one.
   `GET /api/admin/skills/{home}/{name}`, `PUT /api/admin/skills/{home}/{name}`,
   `DELETE /api/admin/skills/{home}/{name}`, `POST /api/admin/skills/{home}/{name}/agents`,
   `GET /api/admin/skills/{home}/{name}/machines`, `POST /api/admin/skills/{home}/{name}/machines`,
+  `GET /api/admin/skills/{home}/{name}/homes`, `POST /api/admin/skills/{home}/{name}/homes`,
   `POST /api/admin/skills/{home}/{name}/scope`, `GET /api/admin/instructions`,
   `GET /api/admin/instructions/outside`, `POST /api/admin/instructions/import`,
   `POST /api/admin/instructions/{scope}/{file}/agents`,

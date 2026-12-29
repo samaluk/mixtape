@@ -1832,6 +1832,47 @@ func (d *Daemon) HandleIPC(method, pageURL string, params json.RawMessage) (any,
 		d.notifyChanged()
 		return out, nil
 
+	case "add_home":
+		var p struct {
+			Name    string `json:"name"`
+			Harness string `json:"harness"`
+			Dir     string `json:"dir"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, errors.New("invalid add_home parameters")
+		}
+		addOut := d.runMxtp([]string{"homes", "add", strings.TrimSpace(p.Name), strings.TrimSpace(p.Harness), strings.TrimSpace(p.Dir)}, pairLimit)
+		if !addOut.OK {
+			d.notifyChanged()
+			return addOut, nil
+		}
+		syncOut := d.runMxtp([]string{"run"}, 45*time.Second)
+		d.notifyChanged()
+		if !syncOut.OK {
+			return syncOut, nil
+		}
+		return addOut, nil
+
+	case "remove_home":
+		var p struct {
+			Name    string `json:"name"`
+			Harness string `json:"harness"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, errors.New("invalid remove_home parameters")
+		}
+		rmOut := d.runMxtp([]string{"homes", "remove", strings.TrimSpace(p.Name), strings.TrimSpace(p.Harness)}, pairLimit)
+		if !rmOut.OK {
+			d.notifyChanged()
+			return rmOut, nil
+		}
+		syncOut := d.runMxtp([]string{"run"}, 45*time.Second)
+		d.notifyChanged()
+		if !syncOut.OK {
+			return syncOut, nil
+		}
+		return rmOut, nil
+
 	case "apply_app_theme":
 		var p struct {
 			AppID       string `json:"appId"`

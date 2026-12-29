@@ -15,6 +15,9 @@ and mxtp applies it, also in each project checkout (documents/skills.md, decisio
 - `POST /api/admin/skills/{home}/{name}/agents`
 - `GET /api/admin/skills/{home}/{name}/machines`
 - `POST /api/admin/skills/{home}/{name}/machines`
+- `POST /skills/{home}/{name}/homes`
+- `GET /api/admin/skills/{home}/{name}/homes`
+- `POST /api/admin/skills/{home}/{name}/homes`
 - `POST /api/admin/skills/{home}/{name}/scope`
 - `POST /send/start`
 - `POST /send/finish`
@@ -27,6 +30,9 @@ and mxtp applies it, also in each project checkout (documents/skills.md, decisio
   row left open; there is no "Turn X off?" page any more. An agent that reads the same folder as another and has no setting of its own shows a
   locked switch with the reason behind an ⓘ. On project skills, if Claude Code is wanted in `placements.toml` but `<project>/.claude/skills/<name>` is not linked locally (`project_claude_gap`), Claude and all-agents render OFF with an inline `.toggle-why.warn` gap/block note and flipping ON links locally.
 - Per-machine controls (`machines-off`, `machines-on`, T-106 Smart Hybrid): skill detail pages render `<div id="machines-slot"><details id="machines">` whenever ≥2 machines are paired or 1 machine has a `requires` skip/override (collapsed `All N` on normal skills; auto-expanded on exceptions or `?open=machines`). Each machine switch is a reversible 1-click optimistic toggle (`Auto` ↔ `Off`, or `Auto`-missing-`requires` ↔ `On` using `data-on-value`/`data-off-value`), with a 1-click `Reset to automatic` / `Use on all machines` button and zero-JS POST-Redirect-GET fallback. `/skills` shows calm `.row-meta` (`X of N machines`, `Off on all machines`, `Missing <tool>`, `Turned off`) only when not active on all machines, plus `.drawer-machines` and a **Manage machines** link (`/skills/{home}/{name}?open=machines#machines`). When the hub itself does not receive a skill (`machines-off` or missing `requires`), bogus local missing-agent flags, `.marks`, and `#machine-diff-slot` are suppressed.
+- Named homes (`[[homes]]` in `client.toml`, `homes-off` in `placements.toml`): a second Claude Code or Codex home
+  gets its own skill links, and a Codex home switches off in its own `config.toml` what it would read from `~/.agents/skills`.
+  Terminal only (`mxtp skills homes`); the hub and Desktop show no switch for it yet.
 - mxtp: an agent a skill is off for gets no link, or, when it reads a folder that must
   hold the skill for others, its own setting across **5 native switch-off harnesses**: Claude Code `skillOverrides` (`~/.claude/settings.json` and repo `.claude/settings.local.json`), Codex `[[skills.config]] enabled = false` (home and project skills, keyed by path), OpenCode `permission.skill.<name> = "deny"` (comments kept), Pi `-skills/<name>/SKILL.md`, and Copilot CLI `disabledSkills` (`~/.copilot/settings.json`). The owner's entries stay. During `mxtp run`, `Desired::keep_what_runs_here` enforces `MachineMode::{Off,On,Auto}` (recording `Report::missing_requires` even when forced `On`), `project::place` disables project skills with `MachineMode::Off`, and `unlink_unused_skill_dir` prunes stale symlinks in unused skill folders pointing into Mixtape's store or `<adopt_root>/skills/...` for any excluded skill.
 - A closed row on the Skills list carries only its summary, its row switch and a link to
@@ -56,6 +62,7 @@ Preconditions:
 - Isolated world launched (`.agents/skills/verify/bin/control-mixtape launch --run-id place-check`) and `.agents/skills/verify/bin/control-mixtape doctor --run-id place-check` passed.
 
 - **Toggle a skill switch optimistically.** Run `.agents/skills/verify/bin/control-mixtape browser --run-id place-check goto /skills`, toggle a row's switch (`click --role switch --nth 0`), reload `/skills` (`goto /skills`), and confirm the new switch state persists and `git --run-id place-check knowledge -- log -1 --stat` shows `mixtape/placements.toml`.
+- **Give a machine a second home.** Pair `laptop`, create `~/.claude-work` and `~/.codex-work` in its home, add a `[[homes]]` entry named `work` for each to its `client.toml`, run `mxtp --run-id place-check laptop -- run`, and confirm both `skills` folders and, after `mxtp skills homes deploy --off work`, that `CODEX_HOME=~/.codex-work codex` lists `deploy` as disabled.
 - **Pair two machines & test T-106 per-machine controls.** Pair `laptop` and `mini` (`pair --run-id place-check laptop`, `pair --run-id place-check mini`), open `/skills/private/deploy?open=machines#machines`, click `--role switch --name "Use deploy on mini"`, confirm `mixtape/placements.toml` records `machines-off = ["mini"]`, run `mxtp --run-id place-check mini -- run`, and capture desktop/phone PNGs in Light & Dark (`horizontalOverflow: false`, `errors: []`).
 
 ## Journeys

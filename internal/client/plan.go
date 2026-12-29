@@ -94,14 +94,18 @@ func PlanMachineWithMemory(home string, desired Desired, managedRoots []string, 
 			plan.Agents = append(plan.Agents, toCoreHarness(l.Kind))
 		}
 	}
-	if len(present) == 0 && len(presentMCP) == 0 && !overlay.IsT3Detected(home) {
+	if len(present) == 0 && len(presentMCP) == 0 && len(desired.Homes) == 0 && len(desired.PreviousHomes) == 0 && !overlay.IsT3Detected(home) {
 		return plan
 	}
 
 	cfgEdits := newConfigComposer()
 
-	if !desired.PlacementsInvalid && len(present) > 0 {
-		planHomeSkills(home, present, desired, managedRoots, cfgEdits, &plan)
+	var placed map[string][]string
+	if !desired.PlacementsInvalid {
+		placed = planHomeSkills(home, present, desired, managedRoots, cfgEdits, &plan)
+	}
+	if len(desired.Homes) > 0 || len(desired.PreviousHomes) > 0 {
+		planExtraHomes(home, desired, placed, managedRoots, stateDir, cfgEdits, &plan)
 	}
 	if desired.InstructionsSrc != "" && len(present) > 0 {
 		planInstructions(home, present, desired, managedRoots, &plan)
@@ -319,7 +323,10 @@ func isHarnessPresent(home string, l harness.Layout) bool {
 	return store.IsHarnessPresent(home, l)
 }
 
-func planHomeSkills(home string, present []harness.Layout, desired Desired, managedRoots []string, cfgEdits *configComposer, plan *Plan) {
+// planHomeSkills links global skills into the standard folders and returns, by skill
+// name, the home-relative folders that hold each one.
+func planHomeSkills(home string, present []harness.Layout, desired Desired, managedRoots []string, cfgEdits *configComposer, plan *Plan) map[string][]string {
+	placed := make(map[string][]string, len(desired.Skills))
 	dirDesired := make(map[string]map[string]string)
 	switchOffByHarness := make(map[harness.Kind][]harness.SwitchOff)
 
@@ -337,7 +344,7 @@ func planHomeSkills(home string, present []harness.Layout, desired Desired, mana
 			if l.Kind.IsHost() {
 				continue
 			}
-			if sk.Placement.Wants(toCoreHarness(l.Kind)) {
+			if sk.Placement.Wants(toCoreHarness(l.Kind)) && sk.Placement.InHome(catalog.DefaultHomeName) {
 				wantSet[l.Kind] = struct{}{}
 			}
 		}
@@ -350,6 +357,7 @@ func planHomeSkills(home string, present []harness.Layout, desired Desired, mana
 			}
 			dirDesired[relDir][sk.Name] = sk.SourceDir
 		}
+		placed[sk.Name] = solved.Folders
 		for offKind := range solved.SwitchOff {
 			var skillMDPath string
 			if lay, okL := layoutByKind[offKind]; okL {
@@ -381,62 +389,11 @@ func planHomeSkills(home string, present []harness.Layout, desired Desired, mana
 	slices.Sort(dirs)
 
 	for _, relDir := range dirs {
-		absDir := filepath.Join(home, filepath.FromSlash(relDir))
-		current := readSkillEntries(absDir)
 		want := dirDesired[relDir]
 		if want == nil {
 			want = map[string]string{}
 		}
-		sp := harness.PlanSkillLinksAdopting(absDir, current, want, nil, managedRoots)
-		for _, op := range sp.Ops {
-			linkPath := filepath.Join(absDir, op.Name)
-			switch op.Kind {
-			case harness.SkillOpCreateLink:
-				plan.Actions = append(plan.Actions, Action{
-					Kind:        ActionSymlink,
-					Path:        linkPath,
-					Target:      op.Target,
-					Description: fmt.Sprintf("link %s → %s", DisplayPath(home, linkPath), DisplayPath(home, op.Target)),
-				})
-			case harness.SkillOpReplaceLink:
-				plan.Actions = append(plan.Actions, Action{
-					Kind:        ActionSymlink,
-					Path:        linkPath,
-					Target:      op.To,
-					Description: fmt.Sprintf("repoint %s from %s to %s", DisplayPath(home, linkPath), DisplayPath(home, op.From), DisplayPath(home, op.To)),
-				})
-			case harness.SkillOpRemoveLink:
-				plan.Actions = append(plan.Actions, Action{
-					Kind:        ActionRemoveLink,
-					Path:        linkPath,
-					Description: fmt.Sprintf("remove link %s (it pointed at %s)", DisplayPath(home, linkPath), DisplayPath(home, op.Target)),
-				})
-			case harness.SkillOpAdoptDir:
-				plan.Actions = append(plan.Actions, Action{
-					Kind:        ActionSymlink,
-					Path:        linkPath,
-					Target:      op.Target,
-					Description: fmt.Sprintf("replace folder %s with a link to %s (Mixtape has all its files)", DisplayPath(home, linkPath), DisplayPath(home, op.Target)),
-				})
-			}
-		}
-		for _, c := range sp.Conflicts {
-			cPath := filepath.Join(absDir, c.Name)
-			shown := DisplayPath(home, cPath)
-			var msg string
-			switch c.Kind {
-			case harness.SkillConflictForeignLink:
-				msg = fmt.Sprintf("%s links to %s, which Mixtape doesn't manage, so it was left alone", shown, DisplayPath(home, c.Target))
-			case harness.SkillConflictNotALink:
-				msg = fmt.Sprintf("%s is your own folder or file, so Mixtape didn't link its skill %s there", shown, c.Name)
-			case harness.SkillConflictSourceOutsideRoots:
-				msg = fmt.Sprintf("skill %s at %s is outside Mixtape's folders, so it wasn't linked", c.Name, DisplayPath(home, c.Source))
-			default:
-				msg = fmt.Sprintf("%s was left alone", shown)
-			}
-			plan.Conflicts = append(plan.Conflicts, msg)
-			plan.LeftAlone = append(plan.LeftAlone, msg)
-		}
+		planSkillDir(home, filepath.Join(home, filepath.FromSlash(relDir)), want, managedRoots, plan)
 	}
 
 	for _, l := range present {
@@ -452,19 +409,77 @@ func planHomeSkills(home string, present []harness.Layout, desired Desired, mana
 				break
 			}
 		}
-		absPath := filepath.Join(home, filepath.FromSlash(targetRel))
-		kind := l.Kind
-		offCopy := slices.Clone(off)
-		cfgEdits.add(absPath, configStep{
-			what:   "skill switches",
-			wanted: len(offCopy) > 0,
-			render: func(cur []byte) (harness.Change, error) {
-				if len(cur) == 0 && len(offCopy) == 0 {
-					return harness.Unchanged(), nil
-				}
-				return harness.RenderSwitches(kind, harness.ReachHome, cur, offCopy)
-			},
-		})
+		addSkillSwitches(cfgEdits, filepath.Join(home, filepath.FromSlash(targetRel)), l.Kind, off)
+	}
+	return placed
+}
+
+func addSkillSwitches(cfgEdits *configComposer, absPath string, kind harness.Kind, off []harness.SwitchOff) {
+	offCopy := slices.Clone(off)
+	cfgEdits.add(absPath, configStep{
+		what:   "skill switches",
+		wanted: len(offCopy) > 0,
+		render: func(cur []byte) (harness.Change, error) {
+			if len(cur) == 0 && len(offCopy) == 0 {
+				return harness.Unchanged(), nil
+			}
+			return harness.RenderSwitches(kind, harness.ReachHome, cur, offCopy)
+		},
+	})
+}
+
+// planSkillDir makes absDir hold exactly the wanted links among those Mixtape manages.
+func planSkillDir(home, absDir string, want map[string]string, managedRoots []string, plan *Plan) {
+	current := readSkillEntries(absDir)
+	sp := harness.PlanSkillLinksAdopting(absDir, current, want, nil, managedRoots)
+	for _, op := range sp.Ops {
+		linkPath := filepath.Join(absDir, op.Name)
+		switch op.Kind {
+		case harness.SkillOpCreateLink:
+			plan.Actions = append(plan.Actions, Action{
+				Kind:        ActionSymlink,
+				Path:        linkPath,
+				Target:      op.Target,
+				Description: fmt.Sprintf("link %s → %s", DisplayPath(home, linkPath), DisplayPath(home, op.Target)),
+			})
+		case harness.SkillOpReplaceLink:
+			plan.Actions = append(plan.Actions, Action{
+				Kind:        ActionSymlink,
+				Path:        linkPath,
+				Target:      op.To,
+				Description: fmt.Sprintf("repoint %s from %s to %s", DisplayPath(home, linkPath), DisplayPath(home, op.From), DisplayPath(home, op.To)),
+			})
+		case harness.SkillOpRemoveLink:
+			plan.Actions = append(plan.Actions, Action{
+				Kind:        ActionRemoveLink,
+				Path:        linkPath,
+				Description: fmt.Sprintf("remove link %s (it pointed at %s)", DisplayPath(home, linkPath), DisplayPath(home, op.Target)),
+			})
+		case harness.SkillOpAdoptDir:
+			plan.Actions = append(plan.Actions, Action{
+				Kind:        ActionSymlink,
+				Path:        linkPath,
+				Target:      op.Target,
+				Description: fmt.Sprintf("replace folder %s with a link to %s (Mixtape has all its files)", DisplayPath(home, linkPath), DisplayPath(home, op.Target)),
+			})
+		}
+	}
+	for _, c := range sp.Conflicts {
+		cPath := filepath.Join(absDir, c.Name)
+		shown := DisplayPath(home, cPath)
+		var msg string
+		switch c.Kind {
+		case harness.SkillConflictForeignLink:
+			msg = fmt.Sprintf("%s links to %s, which Mixtape doesn't manage, so it was left alone", shown, DisplayPath(home, c.Target))
+		case harness.SkillConflictNotALink:
+			msg = fmt.Sprintf("%s is your own folder or file, so Mixtape didn't link its skill %s there", shown, c.Name)
+		case harness.SkillConflictSourceOutsideRoots:
+			msg = fmt.Sprintf("skill %s at %s is outside Mixtape's folders, so it wasn't linked", c.Name, DisplayPath(home, c.Source))
+		default:
+			msg = fmt.Sprintf("%s was left alone", shown)
+		}
+		plan.Conflicts = append(plan.Conflicts, msg)
+		plan.LeftAlone = append(plan.LeftAlone, msg)
 	}
 }
 

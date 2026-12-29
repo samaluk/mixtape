@@ -228,6 +228,8 @@ func dispatchClient(ctx context.Context, paths Paths, args []string, stdin io.Re
 		return 0, runT3OverlayCLI(ctx, paths, rest, stdout)
 	case "herdr-overlay":
 		return 0, runHerdrOverlayCLI(ctx, paths, rest, stdout)
+	case "homes":
+		return 0, RunHomesCLI(paths, rest, stdout)
 	case "themes":
 		return 0, runThemesCLI(ctx, paths, rest, stdout)
 	case "dream":

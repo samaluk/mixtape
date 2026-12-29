@@ -28,6 +28,7 @@ These commands operate on the local machine using `~/.config/mixtape/client.toml
 | `mxtp herdr-overlay enable [--port 47391]` | Install Mixtape's standalone GPUI mod (`~/.config/herdr-app/mods/mixtape-overlay/`), wire the docked `Mixtape` right-panel tab into Mixtape Look if installed, and ensure the shared local overlay service (`mxtp-t3-overlay.service` / `dev.mxtp.t3-overlay.plist`) is running without touching `keys.json` or T3 Code settings. |
 | `mxtp herdr-overlay disable` | Remove `mods/mixtape-overlay/` (and its Mixtape Look panel tab if present) and stop/remove the shared local overlay service when T3 Code overlay is not enabled. |
 | `mxtp herdr-overlay status [--json]` | Report Herdr Desktop detection, `mods/mixtape-overlay/` installation, shared overlay service and session file state, and whether Mixtape Look's docked panel is wired. |
+| `mxtp homes list [--json] \| add <name> <agent> <dir> \| remove <name> <agent>` | Manage extra named agent homes (`[[homes]]`) in `client.toml` for this machine. |
 | `mxtp themes status [--json]` | Show Mixtape theme detection, installation, and active mode (`auto`/`light`/`dark`) for Herdr Desktop (the native `Mixtape` Look — `layouts/mixtape.json`, `mods/mixtape/`, and `mixtape-light.json` / `mixtape-dark.json`) and T3 Code (dual-mode `mixtape.json`). |
 | `mxtp themes apply <herdr-desktop\|t3> [--mode auto\|light\|dark] [--install-only]` | Install Mixtape's native Look & Tactile Studio Light/Dark themes for Herdr Desktop (`layouts/mixtape.json`, `mods/mixtape/`, `themes/mixtape-{light,dark}.json`, switching layout via `layout.switch` or `shared.json`) or dual-mode `mixtape.json` for T3 Code (backing up any customized `mixtape.json` to `~/.local/state/mixtape-client/replaced/` first) and activate live without restarting (default `--mode auto`; `--install-only` adds to the picker only). |
 | `mxtp themes remove <herdr-desktop\|t3>` | Switch Herdr Desktop back to `main` first and remove Mixtape's Look, mod, layout state, and theme files (or remove T3 Code's `mixtape.json` while leaving user-customized legacy split files untouched), clearing Mixtape theme and layout settings. |
@@ -72,6 +73,7 @@ mxtp skills add <folder | github-url | owner/repo> [--name N] [--project P]
 mxtp skills edit <name> --file <path|-> [--project P]
 mxtp skills toggle <name> --agent <agent|all> --on|--off [--project P]
 mxtp skills machines <name> [--project P] [--off M | --on M | --auto M | --reset] [--json]
+mxtp skills homes <name> [--off H | --on H | --reset] [--public] [--json]
 mxtp skills scope <name> --global | --projects a,b
 mxtp skills outside [--machine M] [--json]
 mxtp skills import [name | --all] [--machine M] [--allow-tool] [--dry-run] [--json]

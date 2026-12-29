@@ -1180,7 +1180,7 @@ fieldset.choice-row > legend { float: left; padding: 0; margin-right: 12px; }
 .use-projects label { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 
 .aside .place { margin-bottom: 2px; }
-#machine-diff-slot:empty, #machines-slot:empty { display: none; }
+#machine-diff-slot:empty, #machines-slot:empty, #homes-slot:empty { display: none; }
 .aside-machines {
   border-top: 1px solid var(--hair);
   padding-top: 10px;

@@ -334,6 +334,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /skills/{home}/{name}/duplicate", s.handleSkillDuplicate)
 	mux.HandleFunc("POST /skills/{home}/{name}/agents", s.handleSkillAgents)
 	mux.HandleFunc("POST /skills/{home}/{name}/machines", s.handleSkillMachines)
+	mux.HandleFunc("POST /skills/{home}/{name}/homes", s.handleSkillHomes)
 	mux.HandleFunc("POST /skills/{home}/{name}/use", s.handleSkillUse)
 	mux.HandleFunc("GET /skills/{home}/{name}/files/{path...}", s.handleSkillFileView)
 	mux.HandleFunc("GET /skills/{home}/{name}/edit/{path...}", s.handleSkillFileEditPage)
