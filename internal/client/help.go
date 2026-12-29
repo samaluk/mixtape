@@ -64,6 +64,8 @@ func printNounHelp(w io.Writer, noun string, rest []string) bool {
 		writeLine(w, t3OverlayUsage)
 	case "herdr-overlay":
 		writeLine(w, "usage: mxtp herdr-overlay [enable [--port N] | disable | status [--json]]")
+	case "homes":
+		writeLine(w, "usage: mxtp homes [list [--json] | add <name> <agent> <dir> | remove <name> <agent>]")
 	case "themes":
 		writeLine(w, "usage: mxtp themes [status [--json] | apply <herdr-desktop|t3> [--mode auto|light|dark] [--install-only] | remove <herdr-desktop|t3>]")
 	case "dream":

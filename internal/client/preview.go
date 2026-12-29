@@ -54,6 +54,9 @@ func PreviewManifest(ctx context.Context, paths Paths, cfg Config, manifest cryp
 
 	skipped := desired.KeepWhatRunsHere(paths.Home, cfg.Machine)
 	desired.Homes = cfg.Homes
+	if st, stErr := LoadState(paths.State); stErr == nil {
+		desired.PreviousHomes = previousHomesFromState(st.ManagedHomes)
+	}
 	problems = append(problems, skipped...)
 
 	if desired.MCP != nil {

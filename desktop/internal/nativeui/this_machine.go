@@ -36,6 +36,14 @@ type AppThemesStatusView struct {
 	T3           AppThemeStatusView `json:"t3"`
 }
 
+// ConfiguredHomeView mirrors app.ConfiguredHome in daemon `get_status`.
+type ConfiguredHomeView struct {
+	Name    string `json:"name"`
+	Harness string `json:"harness"`
+	Dir     string `json:"dir"`
+	EnvVar  string `json:"env_var"`
+}
+
 // MachineStatusView mirrors the JSON payload returned by daemon `get_status`.
 type MachineStatusView struct {
 	Paired             bool   `json:"paired"`
@@ -82,6 +90,7 @@ type MachineStatusView struct {
 		Name   string `json:"name"`
 		Folder string `json:"folder"`
 	} `json:"agents"`
+	Homes    []ConfiguredHomeView `json:"homes"`
 	Problems []struct {
 		Text  string `json:"text"`
 		Fault bool   `json:"fault"`
@@ -169,7 +178,24 @@ type ThisMachineView struct {
 	hubSetupModeSeg     SegmentedControl
 	pairInput           TextInput
 	machineNameInput    TextInput
+	homeNameInput       TextInput
+	homeDirInput        TextInput
+	homeHarnessSeg      SegmentedControl
+	homeAddBtn          widget.Clickable
+	homeRemoveBtns      map[string]*widget.Clickable
 	advancedCLI         CollapsibleDisclosure
+}
+
+var desktopHomeHarnesses = []struct {
+	ID    string
+	Label string
+}{
+	{ID: "claude-code", Label: "Claude"},
+	{ID: "codex", Label: "Codex"},
+	{ID: "open-code", Label: "OpenCode"},
+	{ID: "pi", Label: "Pi"},
+	{ID: "copilot", Label: "Copilot"},
+	{ID: "kiro", Label: "Kiro"},
 }
 
 // NewThisMachineView creates a native This Machine controller bound to daemon IPC.
@@ -187,12 +213,23 @@ func NewThisMachineView(ipcClient DaemonIPC, ipcURL, updURL string, unpaired boo
 		machineNameInput: TextInput{
 			Placeholder: "Defaults to this computer's hostname",
 		},
+		homeNameInput: TextInput{
+			Placeholder: "Home name (e.g. work)",
+			Mono:        true,
+		},
+		homeDirInput: TextInput{
+			Placeholder: "Folder inside ~ (e.g. ~/.claude-work)",
+			Mono:        true,
+		},
+		homeRemoveBtns: make(map[string]*widget.Clickable),
 		advancedCLI: CollapsibleDisclosure{
 			Title: "Advanced / CLI",
 		},
 	}
 	v.pairInput.Editor.SingleLine = true
 	v.machineNameInput.Editor.SingleLine = true
+	v.homeNameInput.Editor.SingleLine = true
+	v.homeDirInput.Editor.SingleLine = true
 	return v
 }
 
@@ -883,6 +920,33 @@ func (v *ThisMachineView) Layout(gtx layout.Context, th *Theme) layout.Dimension
 	if v.openBoardBtn.Clicked(gtx) && onNavigate != nil {
 		onNavigate("/board")
 	}
+	if v.homeAddBtn.Clicked(gtx) {
+		name := strings.TrimSpace(v.homeNameInput.Editor.Text())
+		dir := strings.TrimSpace(v.homeDirInput.Editor.Text())
+		idx := v.homeHarnessSeg.Selected
+		if idx < 0 || idx >= len(desktopHomeHarnesses) {
+			idx = 0
+		}
+		harnessID := desktopHomeHarnesses[idx].ID
+		if name != "" && dir != "" {
+			v.runIPC("Adding agent home…", "add_home", v.ipcURL, map[string]string{
+				"name":    name,
+				"harness": harnessID,
+				"dir":     dir,
+			})
+			v.homeNameInput.Editor.SetText("")
+			v.homeDirInput.Editor.SetText("")
+		}
+	}
+	for _, h := range st.Homes {
+		btn := v.homeRemoveClick(h.Name + "/" + h.Harness)
+		if btn.Clicked(gtx) {
+			v.runIPC("Removing agent home…", "remove_home", v.ipcURL, map[string]string{
+				"name":    h.Name,
+				"harness": h.Harness,
+			})
+		}
+	}
 	if v.passkeyHelperBtn.Clicked(gtx) {
 		v.runIPC("Installing local passkey helper…", "install_linux_passkey_helper", v.ipcURL, nil)
 	}
@@ -1183,6 +1247,13 @@ func (v *ThisMachineView) Layout(gtx layout.Context, th *Theme) layout.Dimension
 						}))
 					}
 
+					// Agent homes sheet ([[homes]] in client.toml).
+					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Bottom: unit.Dp(16)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return v.layoutAgentHomesCard(gtx, th, st)
+						})
+					}))
+
 					// App themes sheet (T3 Code & Herdr Desktop).
 					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Bottom: unit.Dp(16)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -1446,7 +1517,7 @@ func (v *ThisMachineView) Layout(gtx layout.Context, th *Theme) layout.Dimension
 					children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return v.advancedCLI.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
 							return SectionCard{}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
-								return th.Text(gtx, FontMono(), unit.Sp(12), th.Palette.Muted, "mxtp status --json\nmxtp run --summary")
+								return th.Text(gtx, FontMono(), unit.Sp(12), th.Palette.Muted, "mxtp status --json\nmxtp run --summary\nmxtp homes list")
 							})
 						})
 					}))
@@ -1519,4 +1590,92 @@ func machineLEDTone(led string) LEDTone {
 	default:
 		return LEDMuted
 	}
+}
+
+func (v *ThisMachineView) homeRemoveClick(key string) *widget.Clickable {
+	if v.homeRemoveBtns == nil {
+		v.homeRemoveBtns = make(map[string]*widget.Clickable)
+	}
+	btn := v.homeRemoveBtns[key]
+	if btn == nil {
+		btn = new(widget.Clickable)
+		v.homeRemoveBtns[key] = btn
+	}
+	return btn
+}
+
+func (v *ThisMachineView) layoutAgentHomesCard(gtx layout.Context, th *Theme, st MachineStatusView) layout.Dimensions {
+	countStr := ""
+	if len(st.Homes) > 0 {
+		countStr = strconv.Itoa(len(st.Homes))
+	}
+	return SectionCard{
+		Title: "Agent homes",
+		Count: countStr,
+		NoPad: true,
+	}.Layout(gtx, th, func(gtx layout.Context) layout.Dimensions {
+		var rows []layout.FlexChild
+		for i, h := range st.Homes {
+			homeItem := h
+			btn := v.homeRemoveClick(homeItem.Name + "/" + homeItem.Harness)
+			sub := homeItem.Harness + " · " + homeItem.Dir
+			if homeItem.EnvVar != "" {
+				sub += " (" + homeItem.EnvVar + ")"
+			}
+			isLast := i == len(st.Homes)-1
+			rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return ListRow{
+					Title:    homeItem.Name,
+					Subtitle: sub,
+					Divider:  !isLast,
+					Trailing: func(gtx layout.Context) layout.Dimensions {
+						return HardwareButton{
+							Label:   "Remove",
+							Variant: ButtonSecondary,
+							Compact: true,
+						}.Layout(gtx, th, btn)
+					},
+				}.Layout(gtx, th)
+			}))
+		}
+		rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: unit.Dp(12), Bottom: unit.Dp(14), Left: unit.Dp(14), Right: unit.Dp(14)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				opts := make([]SegmentOption, len(desktopHomeHarnesses))
+				for i, hh := range desktopHomeHarnesses {
+					opts[i] = SegmentOption{Label: hh.Label}
+				}
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Bottom: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return th.Text(gtx, FontUI(), unit.Sp(12), th.Palette.Muted, "Sync skills, instructions, hooks, commands, and MCP servers into extra homes (CLAUDE_CONFIG_DIR, CODEX_HOME, OPENCODE_CONFIG_DIR, PI_CODING_AGENT_DIR, COPILOT_HOME, KIRO_HOME).")
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Bottom: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							dims, _ := v.homeHarnessSeg.Layout(gtx, th, opts, true)
+							return dims
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Bottom: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return v.homeNameInput.Layout(gtx, th)
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Bottom: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return v.homeDirInput.Layout(gtx, th)
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return HardwareButton{
+							Label:   "Add home",
+							Variant: ButtonPrimary,
+							Compact: true,
+						}.Layout(gtx, th, &v.homeAddBtn)
+					}),
+				)
+			})
+		}))
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+	})
 }

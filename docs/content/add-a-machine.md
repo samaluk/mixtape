@@ -106,7 +106,7 @@ project_roots = ["~/Projects"]            # folders whose direct children are pr
 
 ### More than one home per agent (`[[homes]]`)
 
-Claude Code and Codex can run with a second home folder, chosen with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. `mxtp` can't see variables set in your shell or launcher, so list each extra home:
+Claude Code (`CLAUDE_CONFIG_DIR`), Codex (`CODEX_HOME`), OpenCode (`OPENCODE_CONFIG_DIR`), Pi (`PI_CODING_AGENT_DIR`), Copilot CLI (`COPILOT_HOME`), and Kiro (`KIRO_HOME`) can run with an alternate home folder. Manage extra homes in Mixtape Desktop under **This machine → Agent homes**, with `mxtp homes add <name> <agent> <dir>`, or in `client.toml`:
 
 ```toml
 [[homes]]
@@ -120,11 +120,11 @@ harness = "codex"
 dir = "~/.codex-work"
 ```
 
-- Homes with the same `name` are switched together with `mxtp skills homes`. `default` means each agent's standard folder.
+- Homes with the same `name` are switched together from a skill's **Agent homes** section on the hub or Desktop, or with `mxtp skills homes`. `default` means each agent's standard folder.
 - The folder must already exist inside your home folder, and not be behind a link. Anything else is reported and left alone.
-- Named homes receive global skills only. Instructions, hooks, MCP servers and slash commands still go to the standard folder.
-- Codex reads `~/.agents/skills` in every home. Mixtape links into a named Codex home only what is missing there, and turns off what that home shouldn't use in its own `config.toml`.
-- Before you remove an entry, turn its skills off or delete the links in its `skills` folder: Mixtape no longer looks there afterwards.
+- Named homes receive global skills, global instructions, hooks, slash commands, and MCP servers for every capability Mixtape supports for that agent.
+- Agents that also read a shared folder (`~/.agents/skills` or `~/.claude/skills`) link only missing skills into the named home and write off switches in that home's own configuration file for skills left out of that home.
+- Removing a `[[homes]]` entry (via **This machine**, `mxtp homes remove`, or editing `client.toml`) automatically cleans up Mixtape's managed links and settings in that folder on the next sync while leaving your own files untouched.
 
 ### Machine-only overrides (`overrides.toml`)
 

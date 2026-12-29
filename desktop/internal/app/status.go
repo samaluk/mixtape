@@ -84,6 +84,15 @@ type LinuxPasskeyHelperStatus struct {
 }
 
 // MachineStatus matches `mxtp status --json` output wire-for-wire.
+// ConfiguredHome mirrors catalog.ConfiguredHome from `mxtp status --json`.
+type ConfiguredHome struct {
+	Name    string `json:"name"`
+	Harness string `json:"harness"`
+	Dir     string `json:"dir"`
+	EnvVar  string `json:"env_var,omitempty"`
+}
+
+// MachineStatus mirrors catalog.MachineStatus returned by `mxtp status --json`.
 type MachineStatus struct {
 	Paired             bool             `json:"paired"`
 	LED                LED              `json:"led"`
@@ -97,6 +106,7 @@ type MachineStatus struct {
 	LastChangeAt       *uint64          `json:"last_change_at"`
 	Problems           []Problem        `json:"problems"`
 	Agents             []DetectedAgent  `json:"agents"`
+	Homes              []ConfiguredHome `json:"homes,omitempty"`
 	MxtpVersion        *string          `json:"mxtp_version"`
 	Cookies            CookiesConsent   `json:"cookies"`
 	BoardRemoteActions bool             `json:"board_remote_actions"`
@@ -119,6 +129,7 @@ type Status struct {
 	LastChangeAt       *uint64                   `json:"last_change_at"`
 	Problems           []Problem                 `json:"problems"`
 	Agents             []DetectedAgent           `json:"agents"`
+	Homes              []ConfiguredHome          `json:"homes,omitempty"`
 	MxtpVersion        *string                   `json:"mxtp_version"`
 	MxtpFound          bool                      `json:"mxtp_found"`
 	Services           Services                  `json:"services"`
@@ -353,6 +364,7 @@ func StatusFromMachine(
 		LastChangeAt:       machine.LastChangeAt,
 		Problems:           problems,
 		Agents:             agents,
+		Homes:              machine.Homes,
 		MxtpVersion:        machine.MxtpVersion,
 		MxtpFound:          mxtpFound,
 		Services:           services,

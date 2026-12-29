@@ -15,6 +15,7 @@ and mxtp applies it, also in each project checkout (documents/skills.md, decisio
 - `POST /api/admin/skills/{home}/{name}/agents`
 - `GET /api/admin/skills/{home}/{name}/machines`
 - `POST /api/admin/skills/{home}/{name}/machines`
+- `POST /skills/{home}/{name}/homes`
 - `GET /api/admin/skills/{home}/{name}/homes`
 - `POST /api/admin/skills/{home}/{name}/homes`
 - `POST /api/admin/skills/{home}/{name}/scope`

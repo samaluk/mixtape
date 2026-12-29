@@ -94,15 +94,18 @@ func PlanMachineWithMemory(home string, desired Desired, managedRoots []string, 
 			plan.Agents = append(plan.Agents, toCoreHarness(l.Kind))
 		}
 	}
-	if len(present) == 0 && len(presentMCP) == 0 && len(desired.Homes) == 0 && !overlay.IsT3Detected(home) {
+	if len(present) == 0 && len(presentMCP) == 0 && len(desired.Homes) == 0 && len(desired.PreviousHomes) == 0 && !overlay.IsT3Detected(home) {
 		return plan
 	}
 
 	cfgEdits := newConfigComposer()
 
+	var placed map[string][]string
 	if !desired.PlacementsInvalid {
-		placed := planHomeSkills(home, present, desired, managedRoots, cfgEdits, &plan)
-		planExtraHomes(home, desired, placed, managedRoots, cfgEdits, &plan)
+		placed = planHomeSkills(home, present, desired, managedRoots, cfgEdits, &plan)
+	}
+	if len(desired.Homes) > 0 || len(desired.PreviousHomes) > 0 {
+		planExtraHomes(home, desired, placed, managedRoots, stateDir, cfgEdits, &plan)
 	}
 	if desired.InstructionsSrc != "" && len(present) > 0 {
 		planInstructions(home, present, desired, managedRoots, &plan)

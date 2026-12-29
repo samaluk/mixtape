@@ -237,7 +237,7 @@ func EditPlacements(s *State, actor Actor, message string, edit func(*catalog.Pl
 	repos := []store.RepoChange{{
 		Kind:    catalog.RepoKnowledge{},
 		Root:    root,
-		Paths:   []string{catalog.PlacementsFile},
+		Paths:   []string{catalog.PlacementsFile, catalog.HomesFile},
 		Message: message,
 	}}
 	return CommitAs(s, actor, repos, func() error {

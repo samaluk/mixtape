@@ -407,6 +407,8 @@ func VerifyMethodOriginForMode(mode WindowMode, method, rawURL, hubOrigin, mainO
 			"set_t3_overlay",
 			"set_herdr_overlay",
 			"set_board_remote_actions",
+			"add_home",
+			"remove_home",
 			"apply_app_theme",
 			"remove_app_theme",
 			"connect_local_hub",
@@ -430,6 +432,8 @@ func VerifyMethodOriginForMode(mode WindowMode, method, rawURL, hubOrigin, mainO
 			"set_t3_overlay",
 			"set_herdr_overlay",
 			"set_board_remote_actions",
+			"add_home",
+			"remove_home",
 			"apply_app_theme",
 			"remove_app_theme",
 			"connect_local_hub":

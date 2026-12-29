@@ -87,6 +87,40 @@
         {{end}}
       </div>
     </details>{{end}}</div>
+    <div id="homes-slot">{{if .V.Homes.Show}}<details id="homes" class="aside-machines"{{if .V.Homes.Open}} open{{end}}>
+      <summary class="aside-machines-head">
+        <span class="aside-machines-title">Agent homes</span>
+        <span class="aside-machines-right"><span class="aside-machines-count">{{.V.Homes.Summary}}</span><span class="chev" aria-hidden="true"></span></span>
+      </summary>
+      <ul class="aside-machine-list">
+        {{range $idx, $h := .V.Homes.Rows}}
+        <li class="machine-item">
+          <form method="post" action="/skills/{{$.V.Home}}/{{$.V.Name}}/homes" class="place-form"{{if $.P.Send}} data-send-on-save{{end}} data-optimistic data-refresh="homes-slot">
+            <input type="hidden" name="csrf" value="{{$.Page.CSRF}}">
+            <input type="hidden" name="agent_home" value="{{$h.Name}}">
+            <input type="hidden" name="on" value="{{$h.NextOn}}" data-flip data-on-value="{{$h.FlipOnValue}}" data-off-value="{{$h.FlipOffValue}}">
+            <button type="submit" class="toggle machine-toggle" role="switch" aria-checked="{{$h.Active}}" aria-label="Use {{$.V.Name}} in home {{$h.Name}}"{{if $h.Subtitle}} aria-describedby="home-sub-{{$idx}}"{{end}}{{if not $.P.CanChange}} disabled{{end}}>
+              <span class="machine-info">
+                <span class="machine-name-line"><span class="machine-name">{{$h.Name}}</span></span>
+                {{if $h.Subtitle}}<span id="home-sub-{{$idx}}" class="machine-sub">{{$h.Subtitle}}</span>{{end}}
+              </span>
+              <span class="switch-track" aria-hidden="true"></span>
+            </button>
+          </form>
+        </li>
+        {{end}}
+      </ul>
+      <div class="aside-machines-foot">
+        <p class="aside-machines-helper">{{.V.Homes.Helper}}</p>
+        {{if and .P.CanChange .V.Homes.ResetLabel}}
+        <form method="post" action="/skills/{{.V.Home}}/{{.V.Name}}/homes" class="place-form"{{if .P.Send}} data-send-on-save{{end}} data-optimistic data-refresh="homes-slot">
+          <input type="hidden" name="csrf" value="{{.Page.CSRF}}">
+          <input type="hidden" name="reset" value="1">
+          <button type="submit" class="link-cap link-button" aria-label="{{.V.Homes.ResetLabel}} for {{.V.Name}}">{{.V.Homes.ResetLabel}}</button>
+        </form>
+        {{end}}
+      </div>
+    </details>{{end}}</div>
     {{template "skill_files.html" (skillFilesWithBase .Page.Base .Files)}}
     {{if and .Page.SignedIn .UpdateHref}}<a class="link-cap" href="{{.UpdateHref}}">Check for updates</a>{{end}}
     <a class="link-cap" href="{{route .Page.Base "/skills"}}">All skills</a>

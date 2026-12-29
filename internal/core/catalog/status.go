@@ -140,6 +140,14 @@ type AppThemesStatus struct {
 	T3           AppThemeStatus `json:"t3"`
 }
 
+// ConfiguredHome describes one `[[homes]]` entry in client.toml for status display.
+type ConfiguredHome struct {
+	Name    string `json:"name"`
+	Harness string `json:"harness"`
+	Dir     string `json:"dir"`
+	EnvVar  string `json:"env_var,omitempty"`
+}
+
 // MachineStatus is the canonical JSON wire struct emitted by `mxtp status --json`
 // and consumed by Mixtape Desktop. Never holds any secret or machine token.
 type MachineStatus struct {
@@ -155,6 +163,7 @@ type MachineStatus struct {
 	LastChangeAt       *uint64          `json:"last_change_at"`
 	Problems           []StatusProblem  `json:"problems"`
 	Agents             []DetectedAgent  `json:"agents"`
+	Homes              []ConfiguredHome `json:"homes,omitempty"`
 	MxtpVersion        *string          `json:"mxtp_version"`
 	Cookies            CookiesConsent   `json:"cookies"`
 	BoardRemoteActions bool             `json:"board_remote_actions"`

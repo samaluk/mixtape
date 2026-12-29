@@ -14,6 +14,10 @@ import (
 // PlacementsFile is the path of placements.toml inside the Knowledge repo.
 const PlacementsFile = "mixtape/placements.toml"
 
+// HomesFile is the path of homes.toml inside the Knowledge repo, stored beside
+// placements.toml so older mxtp clients continue reading placements.toml cleanly.
+const HomesFile = "mixtape/homes.toml"
+
 // DefaultHomeName is the name homes-off uses for each harness's standard folder.
 const DefaultHomeName kernel.Slug = "default"
 

@@ -37,8 +37,11 @@ func TestAdminSkillHomes(t *testing.T) {
 			t.Fatalf("after %s: %d %s, want %s", step.body, code, body, step.want)
 		}
 	}
-	if b, err := os.ReadFile(filepath.Join(th.knowledge, catalog.PlacementsFile)); err == nil && strings.Contains(string(b), "homes-off") {
-		t.Fatalf("reset left homes-off behind:\n%s", b)
+	if _, err := os.Stat(filepath.Join(th.knowledge, catalog.HomesFile)); !os.IsNotExist(err) {
+		t.Fatalf("reset left %s behind: %v", catalog.HomesFile, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(th.knowledge, catalog.PlacementsFile)); err == nil && strings.Contains(string(b), "homes-off") { // #nosec G304 -- test temp path
+		t.Fatalf("placements.toml should not hold homes-off:\n%s", b)
 	}
 	for _, body := range []string{`{}`, `{"home":"work"}`, `{"home":"../x","on":false}`} {
 		if code, _ := call(http.MethodPost, skill+"/homes", body); code < 400 {

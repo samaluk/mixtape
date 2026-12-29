@@ -242,7 +242,7 @@ func runCheckedRelease(
 	out.problems = append(out.problems, copies.Problems...)
 
 	beforeLines := len(out.lines)
-	ok := applyReleaseCopies(ctx, paths, cfg, copies, checked.Release, dryRun, keeper, out)
+	ok := applyReleaseCopies(ctx, paths, cfg, state.ManagedHomes, copies, checked.Release, dryRun, keeper, out)
 
 	changed := len(out.lines) > beforeLines || state.LastApplied == nil || *state.LastApplied != n
 	var changedFor *uint64
@@ -260,6 +260,7 @@ func runCheckedRelease(
 		next.LastApplied = &v
 		dig := checked.Release.DigestHex()
 		next.LastDigest = &dig
+		next.ManagedHomes = managedHomesFromConfig(cfg.Homes)
 		if checked.Newer {
 			manifest := checked.Release.Manifest()
 			if checked.Release.TrustLevel().Kind == crypto.TrustKindOwner {
@@ -286,6 +287,7 @@ func applyReleaseCopies(
 	ctx context.Context,
 	paths Paths,
 	cfg Config,
+	prevManagedHomes []ManagedHome,
 	copies Copies,
 	rel ApplicableRelease,
 	dryRun bool,
@@ -310,6 +312,7 @@ func applyReleaseCopies(
 
 	skipped := desired.KeepWhatRunsHere(paths.Home, cfg.Machine)
 	desired.Homes = cfg.Homes
+	desired.PreviousHomes = previousHomesFromState(prevManagedHomes)
 	out.missingRequires = desired.MissingRequires
 	out.typed = append(out.typed, desired.Typed...)
 	saidOnce(paths, skipped, dryRun, out)
@@ -787,6 +790,7 @@ func finishPass(paths Paths, cfg Config, next State, failed bool, changed *uint6
 		Release:                 next.LastApplied,
 		At:                      now,
 		Harnesses:               BuildHarnessReports(paths.Home, paths.Sources, managedRoots, out.mcp),
+		Homes:                   BuildReportedHomes(cfg.Homes),
 		Problems:                allProblems,
 		ProblemItems:            problemItems,
 		ProtocolVersion:         &protoVer,

@@ -5606,25 +5606,28 @@ machine fault at all: a global skill whose only project has its own skill of tha
 
 ## 00XX · 2026-12-29 · Named homes per agent
 
-- **Context.** One login can run an agent with several homes (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`),
-  for example to keep personal and work accounts apart. Mixtape wrote only the standard folders:
-  a second Claude Code home got no skills, and a second Codex home got every skill through
-  `~/.agents/skills` with no way to leave one out. T3 Code's Antigravity profiles were the only
-  second homes Mixtape knew.
+- **Context.** One login can run an agent with several homes (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
+  `OPENCODE_CONFIG_DIR`, `PI_CODING_AGENT_DIR`, `COPILOT_HOME`, `KIRO_HOME`), for example to
+  keep personal and work accounts apart. Mixtape wrote only the standard folders: a second
+  Claude Code home got no skills, and a second Codex home got every skill through
+  `~/.agents/skills` with no way to leave one out.
 - **Decision.**
-  - **Homes are a machine's own facts**, so they are named in `client.toml` (`[[homes]]`: `name`,
-    `harness`, `dir`), not detected from the environment: background runs don't see a shell's or
-    launcher's variables. `Config.Save` leaves the section as written.
-  - **Which skills a home gets travels with the signed update**, as an exception like the others:
-    `homes-off` in `placements.toml`, by home name, with `default` for the standard folders. It is
-    only valid for global skills.
-  - **The placement solver is unchanged.** `planExtraHomes` (`internal/client/homes.go`) runs after
-    it: a home gets a link for a wanted skill its agent doesn't already read from a shared folder,
-    and a switch in its own file for an unwanted one it does.
-  - **Folders are checked before use**: inside the login's home, existing, no link on the way, not a
-    standard folder, not used twice. Anything else is reported and left alone.
-- **Consequences.** Machines without `[[homes]]` behave as before. Clients older than this reject a
-  `placements.toml` holding `homes-off` and stop updating skills, as with `machines-off` before it.
-  Not yet covered: instructions, hooks, MCP servers and commands in named homes, project skills
-  switched off for Codex, other agents, hub and Desktop controls, and cleaning up a home whose
-  entry was removed.
+  - **Homes are a machine's own facts**, so they are stored in `client.toml` (`[[homes]]`:
+    `name`, `harness`, `dir`), managed via Mixtape Desktop (**This machine → Agent homes**),
+    `mxtp homes list|add|remove`, or by editing `client.toml`. Paired clients report only
+    `{name, harness}` in `Report.Homes` (never local filesystem paths).
+  - **Per-home skill exclusions live in a dedicated `mixtape/homes.toml` sidecar file**, not
+    inside `mixtape/placements.toml`, so older `mxtp` clients continue reading `placements.toml`
+    without error and keep updating skills until upgraded.
+  - **The placement solver is unchanged.** `planExtraHomes` (`internal/client/homes.go`)
+    reconciles global skills, per-skill off switches, global instructions, hooks, slash
+    commands, and MCP servers for every capability Mixtape supports for that harness.
+  - **Automatic cleanup on removal:** `state.json` records `managed_homes`; when a `[[homes]]`
+    entry is removed, the next sync cleans up Mixtape's managed links and config entries in
+    that folder while leaving user-owned files untouched.
+  - **Folders are checked before use**: inside the login's home, existing, no link on the way,
+    not a standard folder, not used twice. Anything else is reported and left alone.
+- **Consequences.** Machines without `[[homes]]` behave identically to `main`. Existing older
+  clients never break when `mixtape/homes.toml` is committed. Web Hub (`/skills/{home}/{name}`),
+  Mixtape Desktop (skill detail + **This machine**), and CLI (`mxtp homes`, `mxtp skills homes`)
+  all manage named homes without requiring terminal or TOML edits.

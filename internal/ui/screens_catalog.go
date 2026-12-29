@@ -1772,6 +1772,93 @@ func (c *buildContext) buildSkillDetail(normPath string, sk catalog.Skill) coreu
 		})
 	}
 
+	if sk.Home.Kind != catalog.SkillHomeProject {
+		rule := c.cat.Placements.Of(sk.Home, sk.Name)
+		reported := hubapi.SummarizeReportedHomes(c.pairedClients())
+		homeSub := make(map[kernel.Slug]string, len(reported)+len(rule.HomesOff))
+		var homeNames []kernel.Slug
+		for _, rh := range reported {
+			var parts []string
+			if len(rh.Machines) > 0 {
+				parts = append(parts, strings.Join(rh.Machines, ", "))
+			}
+			if len(rh.Harnesses) > 0 {
+				hl := make([]string, len(rh.Harnesses))
+				for i, h := range rh.Harnesses {
+					hl[i] = h.DisplayName()
+				}
+				parts = append(parts, strings.Join(hl, ", "))
+			}
+			homeSub[rh.Name] = strings.Join(parts, " · ")
+			homeNames = append(homeNames, rh.Name)
+		}
+		for _, off := range rule.HomesOff {
+			if off == catalog.DefaultHomeName {
+				continue
+			}
+			if _, ok := homeSub[off]; !ok {
+				homeSub[off] = "Configured in homes.toml"
+				homeNames = append(homeNames, off)
+			}
+		}
+		if len(homeNames) > 0 || len(rule.HomesOff) > 0 {
+			slices.Sort(homeNames)
+			allHomeNames := append([]kernel.Slug{catalog.DefaultHomeName}, homeNames...)
+			hRows := make([]coreui.ListRow, 0, len(allHomeNames))
+			for _, hn := range allHomeNames {
+				active := rule.InHome(hn)
+				nextOn := "true"
+				if active {
+					nextOn = "false"
+				}
+				sub := homeSub[hn]
+				if hn == catalog.DefaultHomeName {
+					sub = "Standard agent folders"
+				}
+				var toggle *coreui.RowToggle
+				if c.live {
+					toggle = &coreui.RowToggle{
+						Checked: active,
+						Action: coreui.Action{
+							ID:                 "skill_homes",
+							Label:              string(hn),
+							Kind:               coreui.ActionMutate,
+							Target:             key,
+							Payload:            map[string]string{"home": homeKey, "name": nameStr, "agent_home": string(hn), "on": nextOn, "back": normPath},
+							RequiresEditUnlock: true,
+						},
+					}
+				}
+				hRows = append(hRows, coreui.ListRow{
+					ID:       "skill-home-" + string(hn),
+					Title:    string(hn),
+					Subtitle: sub,
+					Toggle:   toggle,
+					Muted:    !active,
+				})
+			}
+			var homeActs []coreui.Action
+			if c.live && len(rule.HomesOff) > 0 {
+				homeActs = append(homeActs, coreui.Action{
+					ID:                 "skill_homes",
+					Label:              "Use in all homes",
+					Kind:               coreui.ActionMutate,
+					Target:             key,
+					Payload:            map[string]string{"home": homeKey, "name": nameStr, "reset": "1", "back": normPath},
+					RequiresEditUnlock: true,
+				})
+			}
+			s.Aside = append(s.Aside, coreui.Section{
+				ID:          "skill-homes",
+				Title:       "Agent homes",
+				Count:       len(hRows),
+				Rows:        hRows,
+				Actions:     homeActs,
+				Collapsible: true,
+			})
+		}
+	}
+
 	if len(sk.Files) > 0 {
 		fileRows := make([]coreui.ListRow, 0, len(sk.Files))
 		for _, f := range sk.Files {

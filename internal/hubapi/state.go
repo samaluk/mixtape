@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -748,6 +749,60 @@ func (s *State) PairedMachines() []string {
 	for _, c := range clients {
 		out = append(out, c.Machine)
 	}
+	return out
+}
+
+// KnownHomeSummary describes one named extra home reported by paired machines.
+type KnownHomeSummary struct {
+	Name      kernel.Slug
+	Machines  []string
+	Harnesses []kernel.HarnessKind
+}
+
+// KnownHomes aggregates every named extra home reported by paired clients.
+func (s *State) KnownHomes() []KnownHomeSummary {
+	if s == nil || s.Writer == nil {
+		return nil
+	}
+	return SummarizeReportedHomes(s.Writer.Clients.List())
+}
+
+// SummarizeReportedHomes aggregates Report.Homes across a list of clients in sorted order.
+func SummarizeReportedHomes(clients []Client) []KnownHomeSummary {
+	byName := make(map[kernel.Slug]*KnownHomeSummary)
+	for _, cl := range clients {
+		if cl.Report == nil || len(cl.Report.Homes) == 0 {
+			continue
+		}
+		for _, rh := range cl.Report.Homes {
+			if rh.Name == "" || rh.Name == catalog.DefaultHomeName {
+				continue
+			}
+			sum := byName[rh.Name]
+			if sum == nil {
+				sum = &KnownHomeSummary{Name: rh.Name}
+				byName[rh.Name] = sum
+			}
+			if cl.Machine != "" && !slices.Contains(sum.Machines, cl.Machine) {
+				sum.Machines = append(sum.Machines, cl.Machine)
+			}
+			if rh.Harness != "" && !slices.Contains(sum.Harnesses, rh.Harness) {
+				sum.Harnesses = append(sum.Harnesses, rh.Harness)
+			}
+		}
+	}
+	if len(byName) == 0 {
+		return nil
+	}
+	out := make([]KnownHomeSummary, 0, len(byName))
+	for _, sum := range byName {
+		slices.Sort(sum.Machines)
+		slices.Sort(sum.Harnesses)
+		out = append(out, *sum)
+	}
+	slices.SortFunc(out, func(a, b KnownHomeSummary) int {
+		return strings.Compare(string(a.Name), string(b.Name))
+	})
 	return out
 }
 

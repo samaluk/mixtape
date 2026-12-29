@@ -324,7 +324,7 @@ type Config struct {
 	BoardRemoteActions bool
 	Agents             []AgentSyncEntry
 	Routines           RoutinesConfig
-	// Homes is read from `[[homes]]`, which Save leaves as the owner wrote it.
+	// Homes is read from and written to `[[homes]]` in client.toml.
 	Homes []HarnessHome
 }
 
@@ -665,6 +665,7 @@ type State struct {
 	LastContactError     *catalog.ContactError         `json:"last_contact_error,omitempty"`
 	DelegationsNotBefore *uint64                       `json:"delegations_not_before,omitempty"`
 	LastClientBuilds     map[string]crypto.ClientBuild `json:"last_client_builds,omitempty"`
+	ManagedHomes         []ManagedHome                 `json:"managed_homes,omitempty"`
 }
 
 // Clone returns a deep copy of s.
@@ -715,6 +716,7 @@ func (s State) Clone() State {
 			out.LastClientBuilds[k] = cp
 		}
 	}
+	out.ManagedHomes = slices.Clone(s.ManagedHomes)
 	return out
 }
 
@@ -1309,7 +1311,7 @@ func renderConfigTOML(existing string, c Config) string {
 		curSection := ""
 		var buf []string
 		flush := func() {
-			if curSection != "" && curSection != "cookies" && curSection != "artifacts" && curSection != "routines" && curSection != "[[agents]]" && len(buf) > 0 {
+			if curSection != "" && curSection != "cookies" && curSection != "artifacts" && curSection != "routines" && curSection != "[[agents]]" && curSection != "[[homes]]" && len(buf) > 0 {
 				extraSections = append(extraSections, strings.Join(buf, "\n"))
 			}
 			buf = nil
@@ -1406,6 +1408,12 @@ func renderConfigTOML(existing string, c Config) string {
 		if ag.AllowPush {
 			b.WriteString("allow_push = true\n")
 		}
+	}
+	for _, h := range c.Homes {
+		b.WriteString("\n[[homes]]\n")
+		b.WriteString("name = " + tomlQuote(string(h.Name)) + "\n")
+		b.WriteString("harness = " + tomlQuote(toCoreHarness(h.Harness).ID()) + "\n")
+		b.WriteString("dir = " + tomlQuote(h.Dir) + "\n")
 	}
 	for _, sec := range extraSections {
 		b.WriteString("\n" + strings.TrimSpace(sec) + "\n")

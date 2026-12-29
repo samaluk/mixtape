@@ -101,5 +101,5 @@ func (s *State) HandleAdminSkillHomesPost(w http.ResponseWriter, r *http.Request
 		WriteChangeError(w, r, cerr)
 		return
 	}
-	s.writeSavedResponse(r.Context(), w, outcome, []string{catalog.PlacementsFile})
+	s.writeSavedResponse(r.Context(), w, outcome, []string{catalog.HomesFile})
 }

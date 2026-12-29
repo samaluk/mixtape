@@ -43,10 +43,11 @@ func RewritePlacements(knowledge string, edit func(*catalog.Placements) error) e
 		return &userError{msg: fmt.Sprintf("%s.", err)}
 	}
 	before := renderPlacementsBody(placements)
+	beforeHomes := renderHomesBody(placements)
 	if err := edit(&placements); err != nil {
 		return err
 	}
-	if renderPlacementsBody(placements) != before {
+	if renderPlacementsBody(placements) != before || renderHomesBody(placements) != beforeHomes {
 		if _, err := WritePlacements(knowledge, placements, hash); err != nil {
 			return &userError{msg: fmt.Sprintf("%s.", err)}
 		}

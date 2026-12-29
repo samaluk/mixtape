@@ -246,10 +246,14 @@ What `homes.go` knows about a home chosen with the harness's own variable (`[[ho
 `client.toml`). Checked with throwaway homes on Claude Code 2.1.358 (`skills` in the
 stream-json `init` event) and Codex 0.180.0 (app-server `skills/list`).
 
-| Harness | Variable | Skills in that home | Also reads | Switches |
-|---|---|---|---|---|
-| Claude Code | `CLAUDE_CONFIG_DIR` | `skills` | nothing shared: `~/.claude/skills` isn't read | not needed |
-| Codex | `CODEX_HOME` | `skills` | `~/.agents/skills`, in every home | `config.toml` in that home, with the shared `SKILL.md` path |
+| Harness | Variable | Skills in that home | Also reads | Switches | Instructions / Hooks / Commands / MCP |
+|---|---|---|---|---|---|
+| Claude Code | `CLAUDE_CONFIG_DIR` | `skills` · verified | nothing shared: `~/.claude/skills` isn't read | not needed | `CLAUDE.md`, `settings.json`, `commands`, `skills/mixtape-mcp` |
+| Codex | `CODEX_HOME` | `skills` · verified | `~/.agents/skills`, in every home | `config.toml` in that home, with the shared `SKILL.md` path | `AGENTS.md`, `hooks.json`, —, `config.toml` |
+| OpenCode | `OPENCODE_CONFIG_DIR` | `skills` · docs | `~/.claude/skills`, `~/.agents/skills` | `opencode.jsonc` / `opencode.json` | `AGENTS.md`, —, `commands`, `opencode.jsonc` / `opencode.json` |
+| Pi | `PI_CODING_AGENT_DIR` | `skills` · verified | `~/.agents/skills` | `settings.json` | `AGENTS.md`, —, `prompts`, `mcp.json` |
+| Copilot CLI | `COPILOT_HOME` | `skills` · docs | `~/.agents/skills` | `settings.json` | `copilot-instructions.md`, `hooks/mixtape.json`, —, — |
+| Kiro | `KIRO_HOME` | `skills` · docs | nothing shared | not needed | `steering/AGENTS.md`, —, —, — |
 
 Every format marks Mixtape's entries in the file itself, so mxtp needs no record of its
 own of what it switched off, and an owner's entry made before Mixtape wanted the same skill
