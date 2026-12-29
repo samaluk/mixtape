@@ -567,6 +567,7 @@ machine = "laptop"
 project_roots = ["~/Projects"]            # folders whose direct children are project checkouts
 # adopt = ["~/Knowledge"]                 # take over symlinks an older dotfiles script made
 # memory_store = "~/Knowledge"            # optional local checkout for Claude Code memory links
+# skills_only = true                      # sync skills only; leave instructions, hooks, MCP, built-ins and themes alone
 ```
 
 > [!NOTE]

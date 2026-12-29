@@ -135,7 +135,8 @@ token = &quot;...&quot;
 machine = &quot;laptop&quot;
 project_roots = [&quot;~/Projects&quot;]            # folders whose direct children are project checkouts
 # adopt = [&quot;~/Knowledge&quot;]                 # take over symlinks an older dotfiles script made
-# memory_store = &quot;~/Knowledge&quot;            # optional local checkout for Claude Code memory links</code></pre></div>
+# memory_store = &quot;~/Knowledge&quot;            # optional local checkout for Claude Code memory links
+# skills_only = true                      # sync skills only; leave instructions, hooks, MCP, built-ins and themes alone</code></pre></div>
 <aside class="callout callout-note" role="note"><p class="callout-title">note</p><p>On Linux, <code>mxtp.service</code> runs with <code>ProtectSystem=strict</code> so only <code>$HOME</code> is writable. If you add a <code>project_roots</code> or <code>memory_store</code> folder outside <code>$HOME</code>, run <code>mxtp sandbox-paths</code> to see the required <code>ReadWritePaths=</code> lines or re-run the installer.</p></aside>
 <h3 id="machine-only-overrides-overridestoml">Machine-only overrides (<code>overrides.toml</code>)<a class="heading-anchor" href="#machine-only-overrides-overridestoml" aria-label="Link to Machine-only overrides (overrides.toml)">#</a></h3>
 <p>To turn a specific skill or hook off on one machine without changing other machines, use <strong>Local Mixtape</strong> (<code>mxtp ui</code>) or edit <code>~/.config/mixtape/overrides.toml</code>. Overrides can only turn items off on that machine, never introduce unsigned content, and are reported to the hub's Machines page.</p>

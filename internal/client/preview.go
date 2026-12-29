@@ -43,8 +43,11 @@ func PreviewManifest(ctx context.Context, paths Paths, cfg Config, manifest cryp
 	knowledgeDir := dirs["knowledge"]
 	publicDir := dirs["public-skills"]
 	desired := ReadDesired(knowledgeDir, publicDir)
+	desired.SkillsOnly = cfg.SkillsOnly
 	problems := append([]string(nil), desired.Problems...)
-	problems = append(problems, AddBuiltins(paths, &desired, false)...)
+	if !cfg.SkillsOnly {
+		problems = append(problems, AddBuiltins(paths, &desired, false)...)
+	}
 
 	if ov, ovErr := LoadOverrides(paths.Overrides); ovErr != nil {
 		problems = append(problems, fmt.Sprintf("%v; nothing is turned off on this machine", ovErr))
@@ -55,7 +58,9 @@ func PreviewManifest(ctx context.Context, paths Paths, cfg Config, manifest cryp
 	skipped := desired.KeepWhatRunsHere(paths.Home, cfg.Machine)
 	problems = append(problems, skipped...)
 
-	if desired.MCP != nil {
+	if cfg.SkillsOnly {
+		desired.MCP = nil
+	} else if desired.MCP != nil {
 		desired.MCP.Machine = cfg.Machine
 		if GatewayPresent(paths.Home) {
 			desired.MCP.Access = &GatewayAccess{

@@ -94,6 +94,9 @@ func PlanMachineWithMemory(home string, desired Desired, managedRoots []string, 
 			plan.Agents = append(plan.Agents, toCoreHarness(l.Kind))
 		}
 	}
+	if desired.SkillsOnly && len(present) == 0 {
+		return plan
+	}
 	if len(present) == 0 && len(presentMCP) == 0 && !overlay.IsT3Detected(home) {
 		return plan
 	}
@@ -103,20 +106,22 @@ func PlanMachineWithMemory(home string, desired Desired, managedRoots []string, 
 	if !desired.PlacementsInvalid && len(present) > 0 {
 		planHomeSkills(home, present, desired, managedRoots, cfgEdits, &plan)
 	}
-	if desired.InstructionsSrc != "" && len(present) > 0 {
-		planInstructions(home, present, desired, managedRoots, &plan)
-	}
-	if len(present) > 0 {
-		planHooksAndClaudeSettings(home, present, desired, cfgEdits, &plan)
-	}
-	if !desired.PlacementsInvalid && len(present) > 0 {
-		planDefs(home, present, desired, &plan)
-	}
-	if desired.MCP != nil && len(presentMCP) > 0 {
-		planMCP(home, presentMCP, *desired.MCP, managedRoots, stateDir, cfgEdits, &plan)
+	if !desired.SkillsOnly {
+		if desired.InstructionsSrc != "" && len(present) > 0 {
+			planInstructions(home, present, desired, managedRoots, &plan)
+		}
+		if len(present) > 0 {
+			planHooksAndClaudeSettings(home, present, desired, cfgEdits, &plan)
+		}
+		if !desired.PlacementsInvalid && len(present) > 0 {
+			planDefs(home, present, desired, &plan)
+		}
+		if desired.MCP != nil && len(presentMCP) > 0 {
+			planMCP(home, presentMCP, *desired.MCP, managedRoots, stateDir, cfgEdits, &plan)
+		}
 	}
 	cfgEdits.applyToPlan(home, &plan)
-	if overlay.IsT3Detected(home) {
+	if !desired.SkillsOnly && overlay.IsT3Detected(home) {
 		planT3Themes(home, desired, &plan)
 	}
 	if !desired.PlacementsInvalid {
@@ -1343,13 +1348,17 @@ func planProjectCheckouts(home string, present []harness.Layout, checkouts []Che
 		excludePath := filepath.Join(co.Dir, ".git", "info", "exclude")
 		if err := safefs.CheckNoSymlinksAlong(excludePath); err != nil {
 			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("can't read %s: %v", DisplayPath(home, excludePath), err))
-			planProjectMemory(home, co, managedRoots, memStore, plan)
+			if !desired.SkillsOnly {
+				planProjectMemory(home, co, managedRoots, memStore, plan)
+			}
 			continue
 		}
 		curBytes, readErr := safefs.ReadBoundedRegular(excludePath, 1024*1024)
 		if readErr != nil && !os.IsNotExist(readErr) {
 			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("can't read %s: %v", DisplayPath(home, excludePath), readErr))
-			planProjectMemory(home, co, managedRoots, memStore, plan)
+			if !desired.SkillsOnly {
+				planProjectMemory(home, co, managedRoots, memStore, plan)
+			}
 			continue
 		}
 		listed := listedExclude(string(curBytes))
@@ -1470,7 +1479,9 @@ func planProjectCheckouts(home string, present []harness.Layout, checkouts []Che
 		plan.Actions = append(plan.Actions, linkActions...)
 
 		// 3. Project memory folder linking when memory_store is configured.
-		planProjectMemory(home, co, managedRoots, memStore, plan)
+		if !desired.SkillsOnly {
+			planProjectMemory(home, co, managedRoots, memStore, plan)
+		}
 	}
 }
 

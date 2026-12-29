@@ -322,6 +322,7 @@ type Config struct {
 	Cookies            CookiesConfig
 	Artifacts          ArtifactsConfig
 	BoardRemoteActions bool
+	SkillsOnly         bool
 	Agents             []AgentSyncEntry
 	Routines           RoutinesConfig
 }
@@ -379,6 +380,7 @@ func ParseConfigTOML(text string) (Config, error) {
 	}
 	memStore := doc.getString("", "memory_store")
 	boardRemote := doc.getBool("", "board_remote_actions", false)
+	skillsOnly := doc.getBool("", "skills_only", false)
 
 	ck := DefaultCookiesConfig()
 	if doc.has("cookies", "source") {
@@ -520,6 +522,7 @@ func ParseConfigTOML(text string) (Config, error) {
 		Cookies:            ck,
 		Artifacts:          art,
 		BoardRemoteActions: boardRemote,
+		SkillsOnly:         skillsOnly,
 		Agents:             agentEntries,
 		Routines:           rtCfg,
 	}, nil
@@ -1352,6 +1355,9 @@ func renderConfigTOML(existing string, c Config) string {
 	}
 	if c.BoardRemoteActions {
 		b.WriteString("board_remote_actions = true\n")
+	}
+	if c.SkillsOnly {
+		b.WriteString("skills_only = true\n")
 	}
 	if !c.Cookies.IsDefault() {
 		b.WriteString("\n[cookies]\n")
