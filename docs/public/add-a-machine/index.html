@@ -133,7 +133,7 @@ mxtp pair https://hub.example.ts.net:7443 K7QF-9XMR2D</code></pre></div>
 client_id = &quot;...&quot;
 token = &quot;...&quot;
 machine = &quot;laptop&quot;
-project_roots = [&quot;~/Projects&quot;]            # folders whose direct children are project checkouts
+project_roots = [&quot;~/Projects&quot;]            # folders searched (up to depth 3) for project checkouts
 # adopt = [&quot;~/Knowledge&quot;]                 # take over symlinks an older dotfiles script made
 # memory_store = &quot;~/Knowledge&quot;            # optional local checkout for Claude Code memory links</code></pre></div>
 <aside class="callout callout-note" role="note"><p class="callout-title">note</p><p>On Linux, <code>mxtp.service</code> runs with <code>ProtectSystem=strict</code> so only <code>$HOME</code> is writable. If you add a <code>project_roots</code> or <code>memory_store</code> folder outside <code>$HOME</code>, run <code>mxtp sandbox-paths</code> to see the required <code>ReadWritePaths=</code> lines or re-run the installer.</p></aside>

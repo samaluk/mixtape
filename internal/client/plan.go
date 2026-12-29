@@ -1256,8 +1256,16 @@ func planProjectCheckouts(home string, present []harness.Layout, checkouts []Che
 	skillRoots := managedSkillSourceRoots(managedRoots, desired)
 
 	for _, co := range checkouts {
-		coSlug, slugErr := kernel.NewSlug(co.Name)
-		if slugErr != nil {
+		var coSlug kernel.Slug
+		hasSlug := false
+		if co.Name != "" {
+			parsed, slugErr := kernel.NewSlug(co.Name)
+			if slugErr != nil {
+				continue
+			}
+			coSlug = parsed
+			hasSlug = true
+		} else if co.NormalizedRemote == "" {
 			continue
 		}
 		shownCo := DisplayPath(home, co.Dir)
@@ -1275,50 +1283,58 @@ func planProjectCheckouts(home string, present []harness.Layout, checkouts []Che
 			dirDesired[relDir][name] = src
 		}
 
-		// 1. Project's own skills in .agents/skills/.
-		ownNames := make([]string, 0, len(ownSkills))
-		for n := range ownSkills {
-			ownNames = append(ownNames, n)
-		}
-		slices.Sort(ownNames)
-		projHome := catalog.ProjectHome(coSlug)
-		for _, name := range ownNames {
-			src := ownSkills[name]
-			wantSet := make(map[harness.Kind]struct{}, len(present))
-			var pl catalog.Placement
-			if skSlug, sErr := kernel.NewSlug(name); sErr == nil {
-				pl = desired.Placements.Of(projHome, skSlug)
+		// 1. Project's own skills in .agents/skills/ (registered Mixtape projects only).
+		if hasSlug {
+			ownNames := make([]string, 0, len(ownSkills))
+			for n := range ownSkills {
+				ownNames = append(ownNames, n)
 			}
-			machineOff := desired.Machine != "" && pl.MachineModeFor(desired.Machine) == catalog.MachineModeOff
-			if !machineOff {
-				for _, l := range present {
-					if l.Kind.IsHost() {
-						continue
-					}
-					if pl.Wants(toCoreHarness(l.Kind)) {
-						wantSet[l.Kind] = struct{}{}
+			slices.Sort(ownNames)
+			projHome := catalog.ProjectHome(coSlug)
+			for _, name := range ownNames {
+				src := ownSkills[name]
+				wantSet := make(map[harness.Kind]struct{}, len(present))
+				var pl catalog.Placement
+				if skSlug, sErr := kernel.NewSlug(name); sErr == nil {
+					pl = desired.Placements.Of(projHome, skSlug)
+				}
+				machineOff := desired.Machine != "" && pl.MachineModeFor(desired.Machine) == catalog.MachineModeOff
+				if !machineOff {
+					for _, l := range present {
+						if l.Kind.IsHost() {
+							continue
+						}
+						if pl.Wants(toCoreHarness(l.Kind)) {
+							wantSet[l.Kind] = struct{}{}
+						}
 					}
 				}
-			}
-			holders := projectHolders(present, co, name)
-			solved := harness.SolvePlacement(present, wantSet, harness.ReachProject, holders, func(k harness.Kind) bool {
-				return harness.CanSwitchOff(k, harness.ReachProject)
-			})
-			for _, relDir := range solved.Folders {
-				addWanted(relDir, name, src)
+				holders := projectHolders(present, co, name)
+				solved := harness.SolvePlacement(present, wantSet, harness.ReachProject, holders, func(k harness.Kind) bool {
+					return harness.CanSwitchOff(k, harness.ReachProject)
+				})
+				for _, relDir := range solved.Folders {
+					addWanted(relDir, name, src)
+				}
 			}
 		}
 
-		// 2. Global skills restricted to this project (only-projects).
+		// 2. Global skills restricted to this project (only-projects) or its remote owner (only-owners).
 		for _, sk := range desired.Skills {
-			if sk.Placement.OnlyProjects == nil || !sk.Placement.LinkedInto(coSlug) {
+			matchedProject := hasSlug && sk.Placement.OnlyProjects != nil && sk.Placement.LinkedInto(coSlug)
+			matchedOwner := co.NormalizedRemote != "" && sk.Placement.MatchesOwner(co.NormalizedRemote)
+			if !matchedProject && !matchedOwner {
 				continue
 			}
 			if _, shadowed := ownSkills[sk.Name]; shadowed {
 				msg := fmt.Sprintf("%s has its own skill %s, so the global skill of that name isn't linked there", co.Dir, sk.Name)
 				plan.Conflicts = append(plan.Conflicts, msg)
+				projLabel := coSlug.String()
+				if projLabel == "" {
+					projLabel = co.NormalizedRemote
+				}
 				plan.Typed = append(plan.Typed, catalog.ReportedProblem{
-					Kind: catalog.ProblemSkillShadowed{Name: sk.Name, Project: coSlug.String()},
+					Kind: catalog.ProblemSkillShadowed{Name: sk.Name, Project: projLabel},
 					Text: msg,
 				})
 				continue
@@ -1343,13 +1359,17 @@ func planProjectCheckouts(home string, present []harness.Layout, checkouts []Che
 		excludePath := filepath.Join(co.Dir, ".git", "info", "exclude")
 		if err := safefs.CheckNoSymlinksAlong(excludePath); err != nil {
 			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("can't read %s: %v", DisplayPath(home, excludePath), err))
-			planProjectMemory(home, co, managedRoots, memStore, plan)
+			if hasSlug {
+				planProjectMemory(home, co, managedRoots, memStore, plan)
+			}
 			continue
 		}
 		curBytes, readErr := safefs.ReadBoundedRegular(excludePath, 1024*1024)
 		if readErr != nil && !os.IsNotExist(readErr) {
 			plan.Conflicts = append(plan.Conflicts, fmt.Sprintf("can't read %s: %v", DisplayPath(home, excludePath), readErr))
-			planProjectMemory(home, co, managedRoots, memStore, plan)
+			if hasSlug {
+				planProjectMemory(home, co, managedRoots, memStore, plan)
+			}
 			continue
 		}
 		listed := listedExclude(string(curBytes))
@@ -1470,7 +1490,9 @@ func planProjectCheckouts(home string, present []harness.Layout, checkouts []Che
 		plan.Actions = append(plan.Actions, linkActions...)
 
 		// 3. Project memory folder linking when memory_store is configured.
-		planProjectMemory(home, co, managedRoots, memStore, plan)
+		if hasSlug {
+			planProjectMemory(home, co, managedRoots, memStore, plan)
+		}
 	}
 }
 

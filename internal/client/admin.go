@@ -47,7 +47,7 @@ var AdminNouns = []string{
 }
 
 // AdminUsage documents the Hub CLI nouns and local integration commands.
-const AdminUsage = `  mxtp skills list|show|add|edit|toggle|machines|scope|outside|import|propose|updates|remove
+const AdminUsage = `  mxtp skills list|show|add|edit|toggle|machines|owners|scope|outside|import|propose|updates|remove
   mxtp instructions list|show|set|agents|claude-mode|outside|import|propose
   mxtp memory list|show|set|outside|import|propose|remove
   mxtp hooks list|show|enable|disable|remove|import|propose
@@ -235,6 +235,9 @@ func RunAdminNoun(ctx context.Context, httpClient *HubHTTPClient, hub string, to
 	}
 	if noun == "skills" && len(raw) > 0 && raw[0] == "machines" {
 		return r.runSkillsMachinesRaw(ctx, raw[1:])
+	}
+	if noun == "skills" && len(raw) > 0 && raw[0] == "owners" {
+		return r.runSkillsOwners(ctx, raw[1:])
 	}
 	if noun == "instructions" && len(raw) > 0 && raw[0] == "agents" {
 		return r.runInstructionsAgentsRaw(ctx, raw[1:])

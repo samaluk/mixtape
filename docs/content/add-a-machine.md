@@ -96,7 +96,7 @@ hub = "https://hub.example.ts.net:7443"
 client_id = "..."
 token = "..."
 machine = "laptop"
-project_roots = ["~/Projects"]            # folders whose direct children are project checkouts
+project_roots = ["~/Projects"]            # folders searched (up to depth 3) for project checkouts
 # adopt = ["~/Knowledge"]                 # take over symlinks an older dotfiles script made
 # memory_store = "~/Knowledge"            # optional local checkout for Claude Code memory links
 ```

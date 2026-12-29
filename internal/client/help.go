@@ -86,7 +86,7 @@ func printNounHelp(w io.Writer, noun string, rest []string) bool {
 		if firstHelpSubcommand(rest) == "propose" {
 			writeLine(w, skillProposeUsage)
 		} else {
-			writeLine(w, "usage: mxtp skills list|show|add|edit|toggle|machines|scope|outside|import|propose|updates|remove [--json]")
+			writeLine(w, "usage: mxtp skills list|show|add|edit|toggle|machines|owners|scope|outside|import|propose|updates|remove [--json]")
 		}
 	case "instructions":
 		if firstHelpSubcommand(rest) == "propose" {

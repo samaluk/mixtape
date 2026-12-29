@@ -348,7 +348,7 @@ func applyReleaseCopies(
 	managedRoots = append(managedRoots, cfg.AdoptRoots(paths.Home)...)
 
 	manifest := rel.Manifest()
-	checkouts := DiscoverCheckouts(cfg.ProjectRootPaths(paths.Home), manifest.Projects)
+	checkouts := DiscoverCheckoutsWithOwners(cfg.ProjectRootPaths(paths.Home), manifest.Projects, DesiredOwners(desired))
 	out.checkouts = checkouts
 
 	knowledgeRemote := ""

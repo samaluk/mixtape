@@ -74,7 +74,7 @@ func PreviewManifest(ctx context.Context, paths Paths, cfg Config, manifest cryp
 	}
 	roots = append(roots, cfg.AdoptRoots(paths.Home)...)
 
-	checkouts := DiscoverCheckouts(cfg.ProjectRootPaths(paths.Home), manifest.Projects)
+	checkouts := DiscoverCheckoutsWithOwners(cfg.ProjectRootPaths(paths.Home), manifest.Projects, DesiredOwners(desired))
 	plan := PlanMachine(paths.Home, desired, roots, checkouts, filepath.Dir(paths.State))
 	problems = append(problems, plan.Conflicts...)
 

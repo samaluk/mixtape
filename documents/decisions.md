@@ -5603,3 +5603,28 @@ machine fault at all: a global skill whose only project has its own skill of tha
   forged `mxtp` or Mixtape Desktop binaries to existing updaters or fresh shell installers;
   rotating from `primary-2026` to `backup-2026` works seamlessly without breaking existing
   installations.
+
+## 00XX · 2026-12-29 · Owner-scoped skills (only-owners) and nested project checkout discovery
+
+- **Context.** Teams working across dozens of repositories in a GitHub organization want
+  organization-specific skills active in every repository belonging to that owner without
+  registering every repository individually on the Hub. In addition, developers commonly
+  organize checkouts nested under `project_roots` (such as `~/dev/<org>/<repo>` or
+  `~/src/github.com/<org>/<repo>`), which depth-1 directory scanning missed.
+- **Decision.**
+  - Add `only-owners = ["<host>/<owner>"]` to `catalog.Placement` and `placements.toml`
+    (managed via `GET`/`POST /api/admin/skills/{home}/{name}/owners` and
+    `mxtp skills owners`). Like `only-projects`, a skill with `only-owners` is excluded
+    from global home folders (`Placement.Global() == false`).
+  - Extend `DiscoverCheckouts` / `DiscoverCheckoutsWithOwners` to walk `project_roots` up
+    to depth 3 (skipping symlinks, hidden directories, `node_modules`/`vendor`/`target`,
+    and stopping descent into any directory containing `.git`), matching both registered
+    projects and owner prefixes case-insensitively against each checkout's normalized git
+    remote.
+  - Link matched `only-owners` skills into the checkout's project skill directories and
+    `.git/info/exclude`, preserving shadowing priority for the checkout's own skills.
+- **Consequences.** Organization-wide skills work automatically across existing and newly
+  cloned repositories under `project_roots`. Unregistered checkouts that previously
+  received an `only-owners` skill are no longer visited once that owner is removed from
+  `placements.toml`, matching the existing `[[homes]]` removal model.
+
