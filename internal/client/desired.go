@@ -76,6 +76,7 @@ type Desired struct {
 	Skills            []DesiredSkill
 	ExcludedSkills    map[string]struct{}
 	Machine           string
+	SkillsOnly        bool
 	Placements        catalog.Placements
 	PlacementsInvalid bool
 	Instructions      string

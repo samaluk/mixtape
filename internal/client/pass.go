@@ -295,12 +295,15 @@ func applyReleaseCopies(
 	knowledgeDir := copies.Dirs["knowledge"]
 	publicDir := copies.Dirs["public-skills"]
 	desired := ReadDesired(knowledgeDir, publicDir)
+	desired.SkillsOnly = cfg.SkillsOnly
 	out.artifactsOn = desired.ArtifactsOn
 	out.problems = append(out.problems, desired.Problems...)
 	out.typed = append(out.typed, desired.Typed...)
 
-	builtinProbs := AddBuiltins(paths, &desired, !dryRun)
-	out.problems = append(out.problems, builtinProbs...)
+	if !cfg.SkillsOnly {
+		builtinProbs := AddBuiltins(paths, &desired, !dryRun)
+		out.problems = append(out.problems, builtinProbs...)
+	}
 
 	if ov, err := LoadOverrides(paths.Overrides); err != nil {
 		out.problems = append(out.problems, fmt.Sprintf("%v; nothing is turned off on this machine", err))
@@ -313,7 +316,9 @@ func applyReleaseCopies(
 	out.typed = append(out.typed, desired.Typed...)
 	saidOnce(paths, skipped, dryRun, out)
 
-	if desired.MCP != nil {
+	if cfg.SkillsOnly {
+		desired.MCP = nil
+	} else if desired.MCP != nil {
 		desired.MCP.Machine = cfg.Machine
 		if GatewayPresent(paths.Home) {
 			desired.MCP.Access = &GatewayAccess{
@@ -358,7 +363,10 @@ func applyReleaseCopies(
 			break
 		}
 	}
-	memStore := ResolveMemoryStore(cfg.MemoryStore, cfg.AdoptRoots(paths.Home), paths.Home, paths.Sources, knowledgeRemote)
+	var memStore MemoryStore
+	if !cfg.SkillsOnly {
+		memStore = ResolveMemoryStore(cfg.MemoryStore, cfg.AdoptRoots(paths.Home), paths.Home, paths.Sources, knowledgeRemote)
+	}
 
 	stateDir := filepath.Dir(paths.State)
 	plan := PlanMachineWithMemory(paths.Home, desired, managedRoots, checkouts, stateDir, memStore)

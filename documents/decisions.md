@@ -5603,3 +5603,20 @@ machine fault at all: a global skill whose only project has its own skill of tha
   forged `mxtp` or Mixtape Desktop binaries to existing updaters or fresh shell installers;
   rotating from `primary-2026` to `backup-2026` works seamlessly without breaking existing
   installations.
+
+## 00XX · 2026-12-29 · Skills-only mode in client.toml
+
+- **Context.** Machines managed alongside another dotfiles or harness-configuration tool
+  may want Mixtape to sync and update skills (with per-agent and per-machine placement
+  switches) while leaving instructions, hooks, slash commands, MCP servers (including the
+  Claude Code `mixtape-mcp` plugin), T3 themes, Claude project memory links, and Mixtape's
+  own built-in skills (`mixtape`, `dream`) untouched.
+- **Decision.** Add an opt-in top-level boolean `skills_only = true` in `client.toml`
+  (omitted by default). When enabled, `mxtp` skips `AddBuiltins`, skips gateway token
+  provisioning and `MCP` reconciliation, and tells `PlanMachineWithMemory` to run only
+  global and project skill linking (plus per-skill switch edits needed when a skill is
+  switched off for an agent).
+- **Consequences.** Existing machines without `skills_only` see no change. Machines with
+  `skills_only = true` can adopt Mixtape for skill distribution and upstream skill updates
+  without conflicting with another tool that owns instructions, hooks, or MCP config.
+
