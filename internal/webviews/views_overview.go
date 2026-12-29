@@ -541,6 +541,8 @@ type AddGitHubPage struct {
 	DiscoveredSubpath string
 	Truncated         bool
 	SendOnSave        bool
+	HasGitHubToken    bool
+	TokenFlash        string
 	Skills            []DiscoveredSkillRow
 	Rejected          []RejectedFolderRow
 }

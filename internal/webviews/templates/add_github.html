@@ -16,7 +16,36 @@
       </label>
       <button class="button-ink" type="submit">Discover skills</button>
     </form>
-    <p class="section-note">Reads the public repo once, without signing in to GitHub. Nothing is added yet.</p>
+    <p class="section-note">{{if .HasGitHubToken}}Uses the read-only <span class="mono">github-token</span> secret in your hub keystore (works for both public and private repos). Nothing is added yet.{{else}}Reads public repos without signing in. For private repos, save a read-only GitHub token below. Nothing is added yet.{{end}}</p>
+  </section>
+
+  <section class="section" id="github-auth" aria-labelledby="github-auth-head">
+    <div class="section-head with-panel">
+      <h2 id="github-auth-head">Private GitHub access</h2>
+      {{if .HasGitHubToken}}<span class="row-kind ok">Token saved</span>{{else}}<span class="row-kind">Public repos only</span>{{end}}
+      {{if .Page.SignedIn}}
+      <span class="row-actions">
+        <details class="panel-toggle" data-key="github-token-set">
+          <summary class="{{if .HasGitHubToken}}button-plain{{else}}button-ink{{end}} button-small">{{if .HasGitHubToken}}Replace token{{else}}Add token{{end}}</summary>
+          <form method="post" action="/skills/add-github/token" class="key-form" data-confirm="set_key">
+            <input type="hidden" name="csrf" value="{{.Page.CSRF}}"><input type="hidden" name="grant" value=""><input type="hidden" name="name" value="github-token">
+            <label class="field"><span>GitHub token</span><input class="input-small" name="value" type="password" required autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore placeholder="Fine-grained PAT (Contents: Read-only)"></label>
+            <button class="button-ink button-small" type="submit">Save</button>
+            <p class="warn-note" data-error hidden role="alert"></p>
+          </form>
+        </details>
+        {{if .HasGitHubToken}}
+        {{template "confirm_cancel" (confirmCancel "github-token-remove" "Remove" "/skills/add-github/token/remove" .Page.CSRF "Remove " "github-token" "? Private GitHub skill updates will stop working until you save a new token." "Remove" "" "" "" "drop_key:github-token" "" "" "" true)}}
+        {{end}}
+      </span>
+      {{end}}
+    </div>
+    {{if .TokenFlash}}<p class="key-flash" role="status">{{.TokenFlash}}</p>{{end}}
+    <p class="section-note">Stored encrypted in the hub keystore under <span class="mono">github-token</span>, never committed to git, and sent only to the configured GitHub API host.</p>
+    <details class="row help">
+      <summary>CLI command</summary>
+      <p class="section-note"><code class="mono">mxtp mcp secrets set github-token</code> (or <code class="mono">mxtp hub keystore set github-token</code> on the hub machine).</p>
+    </details>
   </section>
 
   {{if .DiscoveredRepo}}

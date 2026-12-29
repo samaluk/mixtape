@@ -5603,3 +5603,20 @@ machine fault at all: a global skill whose only project has its own skill of tha
   forged `mxtp` or Mixtape Desktop binaries to existing updaters or fresh shell installers;
   rotating from `primary-2026` to `backup-2026` works seamlessly without breaking existing
   installations.
+
+## 00XX · 2026-12-29 · Authenticated GitHub skill fetches via hub keystore
+
+- **Context.** Importing and updating skills from GitHub (`internal/hubapi/admin_skill_updates.go`
+  and `internal/web/skill_updates_handlers.go`) previously sent unauthenticated requests to
+  `api.github.com`, making private personal or organization skill repositories unreachable
+  (HTTP 404) and hitting the 60 req/hr unauthenticated rate limit.
+- **Decision.** Add `State.NewGitHubRequest` in `internal/hubapi/github_auth.go` that reads
+  an optional `github-token` secret from the hub's existing age-encrypted `keystore.Keystore`
+  into a wiped `SecretBytes` buffer (`defer sb.Zero()`), verifies the request origin matches
+  the configured `GitHubAPIBase`, and attaches `Authorization: Bearer <token>`. Combine with
+  `GitHubFetchClient`'s strict same-origin redirect allowlist so the token can never be
+  forwarded to a third-party host, and never echo the token in logs or HTTP errors.
+- **Consequences.** Private GitHub skill repositories can be imported, diffed, merged, and
+  auto-updated through the same flow as public ones without adding a second secret store or
+  putting credentials in git.
+

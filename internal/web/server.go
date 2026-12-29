@@ -315,6 +315,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /skills/add-github", s.handleAddGitHubForm)
 	mux.HandleFunc("POST /skills/add-github/discover", s.handleAddGitHubDiscover)
 	mux.HandleFunc("POST /skills/add-github/install", s.handleAddGitHubInstall)
+	mux.HandleFunc("POST /skills/add-github/token", s.handleAddGitHubTokenSet)
+	mux.HandleFunc("POST /skills/add-github/token/remove", s.handleAddGitHubTokenRemove)
 	mux.HandleFunc("GET /skills/confirm", s.handleSkillsConfirm)
 	mux.HandleFunc("POST /skills/bulk", s.handleSkillsBulk)
 	mux.HandleFunc("GET /skills/tidy", s.handleTidyPage)

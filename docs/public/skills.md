@@ -108,12 +108,13 @@ mxtp skills scope deploy --global
 
 ## Adding skills from GitHub and auto-updates
 
-You can import skills directly from public GitHub repositories, specific skill folders (`/tree/<ref>/<folder>`), or direct `SKILL.md` links (`/blob/<ref>/<folder>/SKILL.md`) via **Skills → Add from GitHub**, `mxtp skills add owner/repo`, or the MCP tool `add_skill_from_github`:
+You can import skills directly from public or private GitHub repositories, specific skill folders (`/tree/<ref>/<folder>`), or direct `SKILL.md` links (`/blob/<ref>/<folder>/SKILL.md`) via **Skills → Add from GitHub**, `mxtp skills add owner/repo`, or the MCP tool `add_skill_from_github`:
 
 ```sh
 mxtp skills add owner/repo --name pdf
 ```
 
+- **Private GitHub repositories:** store a read-only personal access token (`Contents: Read-only`) in the hub's encrypted keystore under `github-token` (`mxtp mcp secrets set github-token` or `mxtp hub keystore set github-token`). The hub attaches it as a `Bearer` token only on requests to the allowlisted GitHub API host and never writes it to git or logs.
 - Every file is fetched and verified against its git blob SHA; nothing fetched is ever executed during import.
 - The content scanner checks every imported file for prompt-injection patterns, secrets, and runnable scripts.
 - **Update all skills (`/skills/updates/all`):** applies clean and cleanly merged updates in one atomic git commit per repo. Clean-scanned local-edit conflicts start unchecked as opt-in rows you can tick selectively (or overwrite in one click with **Overwrite all conflicts** when no clean updates remain); overwritten local edits stay recoverable in git history. Scanner-flagged, executable (`0755`), auto-starting, oversized, and errored updates are never applied in bulk and require individual review.

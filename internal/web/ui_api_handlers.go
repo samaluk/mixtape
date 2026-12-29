@@ -1792,8 +1792,12 @@ func (s *Server) uiSetMCPSecret(w http.ResponseWriter, sessKey string, req uiAct
 		s.writeUIChangeError(w, setErr)
 		return
 	}
+	nextRoute := "/mcp"
+	if strings.TrimSpace(payloadString(req.Payload, "next")) == "/skills/add-github" {
+		nextRoute = "/skills/add-github"
+	}
 	// Never echo the secret value in the response!
-	s.uiOK(w, sessKey, "Secret saved.", "/mcp", map[string]any{"name": name})
+	s.uiOK(w, sessKey, "Secret saved.", nextRoute, map[string]any{"name": name})
 }
 
 func (s *Server) uiDropMCPSecret(w http.ResponseWriter, sessKey string, req uiActionRequest) {
@@ -1805,7 +1809,11 @@ func (s *Server) uiDropMCPSecret(w http.ResponseWriter, sessKey string, req uiAc
 		s.writeUIChangeError(w, err)
 		return
 	}
-	s.uiOK(w, sessKey, "Secret removed.", "/mcp", map[string]any{"name": name})
+	nextRoute := "/mcp"
+	if strings.TrimSpace(payloadString(req.Payload, "next")) == "/skills/add-github" {
+		nextRoute = "/skills/add-github"
+	}
+	s.uiOK(w, sessKey, "Secret removed.", nextRoute, map[string]any{"name": name})
 }
 
 func (s *Server) uiMCPProbe(w http.ResponseWriter, r *http.Request, sessKey string, req uiActionRequest) {
