@@ -207,28 +207,23 @@ func (s *State) adminFetchGHTree(ctx context.Context, owner, repo, gitRef string
 	if verr := validateGitHubRef(gitRef); verr != nil {
 		return nil, errors.New("git_ref contains invalid characters or path segments")
 	}
-	base := strings.TrimRight(strings.TrimSpace(s.GitHubAPIBase), "/")
-	if base == "" {
-		base = "https://api.github.com"
-	}
+	base := s.effectiveGitHubAPIBase()
 	refSegs := strings.Split(gitRef, "/")
 	for i, seg := range refSegs {
 		refSegs[i] = url.PathEscape(seg)
 	}
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/git/trees/%s?recursive=1", base, url.PathEscape(owner), url.PathEscape(repo), strings.Join(refSegs, "/"))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil) // #nosec G704 -- GitHubFetchClient enforces allowlisted host/redirects
+	req, authed, err := s.NewGitHubRequest(ctx, http.MethodGet, endpoint)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "mixtape-hub")
 	resp, err := s.GitHubFetchClient().Do(req) // #nosec G704 -- GitHubFetchClient enforces allowlisted host/redirects
 	if err != nil {
 		return nil, fmt.Errorf("could not reach GitHub: %w", err)
 	}
 	defer func() { ignoreErr(resp.Body.Close()) }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github returned HTTP %d for %s/%s", resp.StatusCode, owner, repo)
+		return nil, GitHubHTTPStatusError(resp.StatusCode, fmt.Sprintf("for %s/%s", owner, repo), authed)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
@@ -251,24 +246,19 @@ func (s *State) adminFetchGHBlob(ctx context.Context, owner, repo, sha string, t
 	if totalBytes != nil && *totalBytes >= adminSkillUpdateMaxTotalBytes {
 		return nil, fmt.Errorf("upstream download exceeded %d MB aggregate cap", adminSkillUpdateMaxTotalBytes>>20)
 	}
-	base := strings.TrimRight(strings.TrimSpace(s.GitHubAPIBase), "/")
-	if base == "" {
-		base = "https://api.github.com"
-	}
+	base := s.effectiveGitHubAPIBase()
 	endpoint := fmt.Sprintf("%s/repos/%s/%s/git/blobs/%s", base, url.PathEscape(owner), url.PathEscape(repo), sha)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil) // #nosec G704 -- GitHubFetchClient enforces allowlisted host/redirects
+	req, authed, err := s.NewGitHubRequest(ctx, http.MethodGet, endpoint)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "mixtape-hub")
 	resp, err := s.GitHubFetchClient().Do(req) // #nosec G704 -- GitHubFetchClient enforces allowlisted host/redirects
 	if err != nil {
 		return nil, fmt.Errorf("could not reach GitHub: %w", err)
 	}
 	defer func() { ignoreErr(resp.Body.Close()) }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github returned HTTP %d fetching blob", resp.StatusCode)
+		return nil, GitHubHTTPStatusError(resp.StatusCode, "fetching blob", authed)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
