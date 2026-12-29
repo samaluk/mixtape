@@ -158,6 +158,8 @@ func RegisterRoutes(mux *http.ServeMux, s *State) {
 	mux.HandleFunc("POST /api/admin/skills/{home}/{name}/agents", s.HandleAdminSkillAgents)
 	mux.HandleFunc("GET /api/admin/skills/{home}/{name}/machines", s.HandleAdminSkillMachinesGet)
 	mux.HandleFunc("POST /api/admin/skills/{home}/{name}/machines", s.HandleAdminSkillMachinesPost)
+	mux.HandleFunc("GET /api/admin/skills/{home}/{name}/owners", s.HandleAdminSkillOwnersGet)
+	mux.HandleFunc("POST /api/admin/skills/{home}/{name}/owners", s.HandleAdminSkillOwnersPost)
 	mux.HandleFunc("POST /api/admin/skills/{home}/{name}/scope", s.HandleAdminSkillScope)
 
 	mux.HandleFunc("GET /api/admin/instructions", s.HandleAdminInstructionsList)

@@ -1010,6 +1010,19 @@ func parseOnePlacement(tbl *tomlTableMap, allowOnlyProjects bool) (catalog.Place
 				return catalog.Placement{}, err
 			}
 			pl.MachinesOn = list
+		case "only-owners":
+			if !allowOnlyProjects {
+				return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: "only-owners is only valid for global skills"}
+			}
+			list, err := parseStringList(v, "only-owners")
+			if err != nil {
+				return catalog.Placement{}, err
+			}
+			for _, raw := range list {
+				if oErr := pl.SetOwner(raw, true); oErr != nil {
+					return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: oErr.Error()}
+				}
+			}
 		default:
 			return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: fmt.Sprintf("unknown field %q", k)}
 		}
@@ -1228,6 +1241,9 @@ func renderPlacementsBody(p catalog.Placements) string {
 		}
 		if len(pl.MachinesOn) > 0 {
 			writeStrArr("machines-on", pl.MachinesOn)
+		}
+		if len(pl.OnlyOwners) > 0 {
+			writeStrArr("only-owners", pl.OnlyOwners)
 		}
 	}
 

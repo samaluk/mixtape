@@ -100,6 +100,7 @@ func parseHarnessSliceSkippingRetired(raw []string) ([]kernel.HarnessKind, error
 type Placement struct {
 	Off          []kernel.HarnessKind `json:"off,omitempty"`
 	OnlyProjects *[]kernel.Slug       `json:"only-projects,omitempty"`
+	OnlyOwners   []string             `json:"only-owners,omitempty"`
 	AutoUpdate   *bool                `json:"auto-update,omitempty"`
 	MachinesOff  []string             `json:"machines-off,omitempty"`
 	MachinesOn   []string             `json:"machines-on,omitempty"`
@@ -134,6 +135,7 @@ func (p *Placement) UnmarshalJSON(data []byte) error {
 func (p Placement) IsDefault() bool {
 	return len(p.Off) == 0 &&
 		p.OnlyProjects == nil &&
+		len(p.OnlyOwners) == 0 &&
 		p.AutoUpdate == nil &&
 		len(p.MachinesOff) == 0 &&
 		len(p.MachinesOn) == 0
@@ -144,9 +146,78 @@ func (p Placement) Wants(kind kernel.HarnessKind) bool {
 	return !slices.Contains(p.Off, kind)
 }
 
-// Global reports whether a global skill applies in home folders (not project-restricted).
+// Global reports whether a global skill applies in home folders (not project- or owner-restricted).
 func (p Placement) Global() bool {
-	return p.OnlyProjects == nil
+	return p.OnlyProjects == nil && len(p.OnlyOwners) == 0
+}
+
+// NormalizeOwner validates and canonicalizes a git remote owner prefix ("<host>/<owner>"),
+// such as "github.com/acme".
+func NormalizeOwner(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	for _, scheme := range []string{"https://", "http://", "ssh://"} {
+		if rest, ok := strings.CutPrefix(s, scheme); ok {
+			s = rest
+			break
+		}
+	}
+	s = strings.TrimSuffix(s, "/")
+	s = strings.ToLower(s)
+	if s == "" || len(s) > MaxMachineNameBytes {
+		return "", errors.New("owner must be <host>/<owner> (for example github.com/acme)")
+	}
+	parts := strings.Split(s, "/")
+	if len(parts) != 2 {
+		return "", errors.New("owner must be <host>/<owner> (for example github.com/acme)")
+	}
+	host, owner := parts[0], parts[1]
+	if host == "" || owner == "" || host == "." || host == ".." || owner == "." || owner == ".." || !strings.Contains(host, ".") {
+		return "", errors.New("owner must be <host>/<owner> (for example github.com/acme)")
+	}
+	for _, r := range host {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-' {
+			return "", errors.New("owner host contains invalid characters")
+		}
+	}
+	for _, r := range owner {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_' {
+			return "", errors.New("owner name contains invalid characters")
+		}
+	}
+	return host + "/" + owner, nil
+}
+
+// MatchesOwner reports whether a normalized git remote ("<host>/<owner>/<repo>")
+// belongs to any configured OnlyOwners prefix.
+func (p Placement) MatchesOwner(normalizedRemote string) bool {
+	if len(p.OnlyOwners) == 0 {
+		return false
+	}
+	lower := strings.ToLower(strings.TrimSpace(normalizedRemote))
+	for _, owner := range p.OnlyOwners {
+		if strings.HasPrefix(lower, owner+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// SetOwner adds or removes one owner prefix, keeping OnlyOwners normalized, sorted, and unique.
+func (p *Placement) SetOwner(raw string, on bool) error {
+	clean, err := NormalizeOwner(raw)
+	if err != nil {
+		return err
+	}
+	p.OnlyOwners = removeCaseInsensitive(p.OnlyOwners, clean)
+	if on {
+		p.OnlyOwners = insertSortedUnique(p.OnlyOwners, clean)
+	}
+	return nil
+}
+
+// ResetOwners clears all owner-scope entries.
+func (p *Placement) ResetOwners() {
+	p.OnlyOwners = nil
 }
 
 // LinkedInto reports whether a global skill is restricted to projects and includes project.
@@ -770,6 +841,7 @@ func (p Placements) Of(home SkillHome, name kernel.Slug) Placement {
 func (p *Placements) Set(home SkillHome, name kernel.Slug, placement Placement) {
 	if home.Kind == SkillHomeProject {
 		placement.OnlyProjects = nil
+		placement.OnlyOwners = nil
 	}
 	switch home.Kind {
 	case SkillHomePrivate, SkillHomePublic:

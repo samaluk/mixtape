@@ -13,13 +13,15 @@ import (
 	"github.com/n0mahd/mixtape/internal/store"
 )
 
-// Checkout identifies a local git checkout matching a registered project remote.
+// Checkout identifies a local git checkout matching a registered project remote
+// or an owner prefix in placements.toml.
 type Checkout struct {
-	Name       string
-	Dir        string
-	Remote     string
-	Tracked    []string
-	TrackedErr string
+	Name             string
+	Dir              string
+	Remote           string
+	NormalizedRemote string
+	Tracked          []string
+	TrackedErr       string
 }
 
 // Covers reports whether git tracks rel or any path inside rel.
@@ -27,10 +29,47 @@ func (c Checkout) Covers(rel string) bool {
 	return store.GitIndexCovers(c.Tracked, rel)
 }
 
-// DiscoverCheckouts searches roots for direct child directories whose git remote
+const maxCheckoutSearchDepth = 3
+
+func isSkippedSearchDir(name string) bool {
+	switch name {
+	case "node_modules", "vendor", "target", ".git":
+		return true
+	}
+	return strings.HasPrefix(name, ".")
+}
+
+func hasGitMarker(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil
+}
+
+// DesiredOwners returns the sorted unique normalized owner prefixes referenced by desired skills.
+func DesiredOwners(desired Desired) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	for _, sk := range desired.Skills {
+		for _, owner := range sk.Placement.OnlyOwners {
+			if _, ok := seen[owner]; !ok {
+				seen[owner] = struct{}{}
+				out = append(out, owner)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// DiscoverCheckouts searches roots (up to depth 3) for git checkouts whose remote
 // matches one of the registered project references from the signed manifest.
 func DiscoverCheckouts(roots []string, projects []crypto.ProjectRef) []Checkout {
-	if len(roots) == 0 || len(projects) == 0 {
+	return DiscoverCheckoutsWithOwners(roots, projects, nil)
+}
+
+// DiscoverCheckoutsWithOwners searches roots (up to depth 3) for git checkouts whose
+// remote matches either a registered project reference or one of owners ("<host>/<owner>").
+func DiscoverCheckoutsWithOwners(roots []string, projects []crypto.ProjectRef, owners []string) []Checkout {
+	if len(roots) == 0 || (len(projects) == 0 && len(owners) == 0) {
 		return nil
 	}
 	byNorm := make(map[string]crypto.ProjectRef, len(projects))
@@ -39,44 +78,95 @@ func DiscoverCheckouts(roots []string, projects []crypto.ProjectRef) []Checkout 
 			byNorm[norm] = p
 		}
 	}
-	if len(byNorm) == 0 {
+	cleanOwners := make([]string, 0, len(owners))
+	for _, o := range owners {
+		if trimmed := strings.ToLower(strings.TrimSpace(o)); trimmed != "" {
+			cleanOwners = append(cleanOwners, trimmed)
+		}
+	}
+	if len(byNorm) == 0 && len(cleanOwners) == 0 {
 		return nil
 	}
 
 	var found []Checkout
 	seenDirs := make(map[string]struct{})
-	for _, root := range roots {
-		entries, err := os.ReadDir(root)
-		if err != nil {
-			continue
+
+	matchDir := func(dir string) {
+		if _, seen := seenDirs[dir]; seen {
+			return
 		}
-		for _, e := range entries {
-			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-				continue
+		urls := store.GitRemotes(dir)
+		for _, u := range urls {
+			norm := normalizeGitRemote(u)
+			if ref, ok := byNorm[norm]; ok {
+				seenDirs[dir] = struct{}{}
+				tracked, tErr := store.ReadGitIndexPaths(dir)
+				co := Checkout{
+					Name:             ref.Name,
+					Dir:              dir,
+					Remote:           ref.Remote,
+					NormalizedRemote: norm,
+					Tracked:          tracked,
+				}
+				if tErr != nil {
+					co.TrackedErr = tErr.Error()
+				}
+				found = append(found, co)
+				return
 			}
-			dir := filepath.Join(root, e.Name())
-			if _, seen := seenDirs[dir]; seen {
-				continue
-			}
-			urls := store.GitRemotes(dir)
-			for _, u := range urls {
-				if ref, ok := byNorm[normalizeGitRemote(u)]; ok {
+		}
+		if len(cleanOwners) == 0 {
+			return
+		}
+		for _, u := range urls {
+			norm := normalizeGitRemote(u)
+			lower := strings.ToLower(norm)
+			for _, owner := range cleanOwners {
+				if strings.HasPrefix(lower, owner+"/") {
 					seenDirs[dir] = struct{}{}
 					tracked, tErr := store.ReadGitIndexPaths(dir)
 					co := Checkout{
-						Name:    ref.Name,
-						Dir:     dir,
-						Remote:  ref.Remote,
-						Tracked: tracked,
+						Dir:              dir,
+						Remote:           u,
+						NormalizedRemote: norm,
+						Tracked:          tracked,
 					}
 					if tErr != nil {
 						co.TrackedErr = tErr.Error()
 					}
 					found = append(found, co)
-					break
+					return
 				}
 			}
 		}
+	}
+
+	var walk func(parent string, depth int)
+	walk = func(parent string, depth int) {
+		if depth > maxCheckoutSearchDepth {
+			return
+		}
+		entries, err := os.ReadDir(parent)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			if e.Type()&os.ModeSymlink != 0 || !e.IsDir() || isSkippedSearchDir(e.Name()) {
+				continue
+			}
+			dir := filepath.Join(parent, e.Name())
+			if hasGitMarker(dir) {
+				matchDir(dir)
+				continue
+			}
+			if depth < maxCheckoutSearchDepth {
+				walk(dir, depth+1)
+			}
+		}
+	}
+
+	for _, root := range roots {
+		walk(root, 1)
 	}
 	slices.SortFunc(found, func(a, b Checkout) int {
 		if c := strings.Compare(a.Name, b.Name); c != 0 {
