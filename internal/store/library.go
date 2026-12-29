@@ -1010,6 +1010,21 @@ func parseOnePlacement(tbl *tomlTableMap, allowOnlyProjects bool) (catalog.Place
 				return catalog.Placement{}, err
 			}
 			pl.MachinesOn = list
+		case "homes-off":
+			if !allowOnlyProjects {
+				return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: "homes-off is only valid for global skills"}
+			}
+			list, err := parseStringList(v, "homes-off")
+			if err != nil {
+				return catalog.Placement{}, err
+			}
+			for _, raw := range list {
+				name, sErr := kernel.NewSlug(raw)
+				if sErr != nil {
+					return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: sErr.Error()}
+				}
+				pl.SetInHome(name, false)
+			}
 		default:
 			return catalog.Placement{}, &LibraryError{Kind: LibraryErrInvalid, Detail: fmt.Sprintf("unknown field %q", k)}
 		}
@@ -1228,6 +1243,13 @@ func renderPlacementsBody(p catalog.Placements) string {
 		}
 		if len(pl.MachinesOn) > 0 {
 			writeStrArr("machines-on", pl.MachinesOn)
+		}
+		if len(pl.HomesOff) > 0 {
+			names := make([]string, len(pl.HomesOff))
+			for i, h := range pl.HomesOff {
+				names[i] = string(h)
+			}
+			writeStrArr("homes-off", names)
 		}
 	}
 

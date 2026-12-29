@@ -102,6 +102,28 @@ project_roots = ["~/Projects"]            # folders whose direct children are pr
 > [!NOTE]
 > On Linux, `mxtp.service` runs with `ProtectSystem=strict` so only `$HOME` is writable. If you add a `project_roots` or `memory_store` folder outside `$HOME`, run `mxtp sandbox-paths` to see the required `ReadWritePaths=` lines or re-run the installer.
 
+### More than one home per agent (`[[homes]]`)
+
+Claude Code and Codex can run with a second home folder, chosen with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. `mxtp` can't see variables set in your shell or launcher, so list each extra home:
+
+```toml
+[[homes]]
+name = "work"
+harness = "claude-code"
+dir = "~/.claude-work"
+
+[[homes]]
+name = "work"
+harness = "codex"
+dir = "~/.codex-work"
+```
+
+- Homes with the same `name` are switched together with `mxtp skills homes`. `default` means each agent's standard folder.
+- The folder must already exist inside your home folder, and not be behind a link. Anything else is reported and left alone.
+- Named homes receive global skills only. Instructions, hooks, MCP servers and slash commands still go to the standard folder.
+- Codex reads `~/.agents/skills` in every home. Mixtape links into a named Codex home only what is missing there, and turns off what that home shouldn't use in its own `config.toml`.
+- Before you remove an entry, turn its skills off or delete the links in its `skills` folder: Mixtape no longer looks there afterwards.
+
 ### Machine-only overrides (`overrides.toml`)
 
 To turn a specific skill or hook off on one machine without changing other machines, use **Local Mixtape** (`mxtp ui`) or edit `~/.config/mixtape/overrides.toml`. Overrides can only turn items off on that machine, never introduce unsigned content, and are reported to the hub's Machines page.

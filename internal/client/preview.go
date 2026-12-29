@@ -53,6 +53,7 @@ func PreviewManifest(ctx context.Context, paths Paths, cfg Config, manifest cryp
 	}
 
 	skipped := desired.KeepWhatRunsHere(paths.Home, cfg.Machine)
+	desired.Homes = cfg.Homes
 	problems = append(problems, skipped...)
 
 	if desired.MCP != nil {

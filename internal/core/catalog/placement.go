@@ -14,6 +14,9 @@ import (
 // PlacementsFile is the path of placements.toml inside the Knowledge repo.
 const PlacementsFile = "mixtape/placements.toml"
 
+// DefaultHomeName is the name homes-off uses for each harness's standard folder.
+const DefaultHomeName kernel.Slug = "default"
+
 // MaxMachineNameBytes is the maximum byte length for a machine name in placements.toml.
 const MaxMachineNameBytes = 128
 
@@ -103,6 +106,7 @@ type Placement struct {
 	AutoUpdate   *bool                `json:"auto-update,omitempty"`
 	MachinesOff  []string             `json:"machines-off,omitempty"`
 	MachinesOn   []string             `json:"machines-on,omitempty"`
+	HomesOff     []kernel.Slug        `json:"homes-off,omitempty"`
 }
 
 // UnmarshalJSON decodes Placement while gracefully ignoring retired harness IDs in Off.
@@ -136,12 +140,30 @@ func (p Placement) IsDefault() bool {
 		p.OnlyProjects == nil &&
 		p.AutoUpdate == nil &&
 		len(p.MachinesOff) == 0 &&
-		len(p.MachinesOn) == 0
+		len(p.MachinesOn) == 0 &&
+		len(p.HomesOff) == 0
 }
 
 // Wants reports whether kind should receive the skill.
 func (p Placement) Wants(kind kernel.HarnessKind) bool {
 	return !slices.Contains(p.Off, kind)
+}
+
+// InHome reports whether the harness home named name should receive the skill.
+func (p Placement) InHome(name kernel.Slug) bool {
+	return !slices.Contains(p.HomesOff, name)
+}
+
+// SetInHome turns the skill on or off for the harness home named name.
+func (p *Placement) SetInHome(name kernel.Slug, on bool) {
+	p.HomesOff = slices.DeleteFunc(slices.Clone(p.HomesOff), func(h kernel.Slug) bool { return h == name })
+	if !on {
+		p.HomesOff = append(p.HomesOff, name)
+		slices.Sort(p.HomesOff)
+	}
+	if len(p.HomesOff) == 0 {
+		p.HomesOff = nil
+	}
 }
 
 // Global reports whether a global skill applies in home folders (not project-restricted).
@@ -770,6 +792,7 @@ func (p Placements) Of(home SkillHome, name kernel.Slug) Placement {
 func (p *Placements) Set(home SkillHome, name kernel.Slug, placement Placement) {
 	if home.Kind == SkillHomeProject {
 		placement.OnlyProjects = nil
+		placement.HomesOff = nil
 	}
 	switch home.Kind {
 	case SkillHomePrivate, SkillHomePublic:

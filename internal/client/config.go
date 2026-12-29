@@ -324,6 +324,8 @@ type Config struct {
 	BoardRemoteActions bool
 	Agents             []AgentSyncEntry
 	Routines           RoutinesConfig
+	// Homes is read from `[[homes]]`, which Save leaves as the owner wrote it.
+	Homes []HarnessHome
 }
 
 // String formats Config without revealing Token.
@@ -509,6 +511,11 @@ func ParseConfigTOML(text string) (Config, error) {
 		})
 	}
 
+	homes, homesErr := parseHarnessHomes(doc.arrays["homes"])
+	if homesErr != nil {
+		return Config{}, homesErr
+	}
+
 	return Config{
 		Hub:                hub,
 		ClientID:           clientID,
@@ -522,6 +529,7 @@ func ParseConfigTOML(text string) (Config, error) {
 		BoardRemoteActions: boardRemote,
 		Agents:             agentEntries,
 		Routines:           rtCfg,
+		Homes:              homes,
 	}, nil
 }
 

@@ -456,6 +456,7 @@ func (s *State) toolListSkills(args map[string]any) ToolOutcome {
 				"only_projects": onlyProjs,
 				"machines_off":  pl.MachinesOff,
 				"machines_on":   pl.MachinesOn,
+				"homes_off":     pl.HomesOff,
 			},
 			"skipped": sk.Skipped,
 		})

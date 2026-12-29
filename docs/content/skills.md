@@ -80,6 +80,19 @@ mxtp skills machines apple-release --auto workstation
 mxtp skills machines apple-release --reset
 ```
 
+### Separate agent homes (`homes-off`)
+
+If one login runs an agent with more than one home, such as a personal and a work `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, [name the extra homes](/add-a-machine/#more-than-one-home-per-agent-homes) on that machine. Each named home then receives every global skill, and you can leave a skill out of one:
+
+```sh
+mxtp skills homes code-review                 # which homes it is off in
+mxtp skills homes code-review --off work      # leave it out of every home named "work"
+mxtp skills homes office-tools --off default  # only the named homes, not ~/.claude or ~/.codex
+mxtp skills homes code-review --reset
+```
+
+The setting is stored as `homes-off` in `mixtape/placements.toml`. Update `mxtp` on every machine before using it: older versions can't read a `placements.toml` that holds it and stop updating skills until they are updated.
+
 > [!NOTE]
 > A skill folder that bundles its own plugin manifest, MCP config, or hooks file is flagged and skipped by `mxtp` rather than installed blindly. Links inside a skill folder are followed only to plain files inside the same repository (never hidden paths like `.env` or `.git`).
 

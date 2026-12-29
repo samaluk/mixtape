@@ -309,6 +309,7 @@ func applyReleaseCopies(
 	}
 
 	skipped := desired.KeepWhatRunsHere(paths.Home, cfg.Machine)
+	desired.Homes = cfg.Homes
 	out.missingRequires = desired.MissingRequires
 	out.typed = append(out.typed, desired.Typed...)
 	saidOnce(paths, skipped, dryRun, out)

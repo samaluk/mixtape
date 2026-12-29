@@ -240,6 +240,17 @@ the owner's T3 Code (`apps/server/src/skills/*SkillSettings.ts`, branch
 | Copilot CLI | home `.copilot/settings.json`; no repo file | `"disabledSkills": ["<name>"]}`, any letter case | names listed under top-level `"mixtape:disabledSkills"` | verified: `copilot skill list` on 1.0.117 with a throwaway home marks a listed name `(disabled)` and reads a file with comments and trailing commas; `copilot skill disable` and `enable` keep the extra key but drop comments and sort the keys |
 | Antigravity, Amp, Muse, Grok Build, Cursor, Kiro | none | no per-skill setting in their docs (T3 found the same for Antigravity and Grok); Cursor's bundle has none (its editor's skill toggles aren't in a file); Kiro's `permissions.yaml` has a `skill` capability whose matching isn't documented | reported as `stuck_on` | docs; T3; Cursor's bundle |
 
+### Second homes
+
+What `homes.go` knows about a home chosen with the harness's own variable (`[[homes]]` in
+`client.toml`). Checked with throwaway homes on Claude Code 2.1.358 (`skills` in the
+stream-json `init` event) and Codex 0.180.0 (app-server `skills/list`).
+
+| Harness | Variable | Skills in that home | Also reads | Switches |
+|---|---|---|---|---|
+| Claude Code | `CLAUDE_CONFIG_DIR` | `skills` | nothing shared: `~/.claude/skills` isn't read | not needed |
+| Codex | `CODEX_HOME` | `skills` | `~/.agents/skills`, in every home | `config.toml` in that home, with the shared `SKILL.md` path |
+
 Every format marks Mixtape's entries in the file itself, so mxtp needs no record of its
 own of what it switched off, and an owner's entry made before Mixtape wanted the same skill
 off is never taken for Mixtape's. An entry of the owner's
